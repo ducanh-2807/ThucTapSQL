@@ -54,6 +54,8 @@ export default function WeeklyScheduleGrid({
   weekStart,
   onChangeWeekStart,
   schedules = [],
+  scheduleSearch = "",
+  onScheduleSearchChange,
   candidates = [],
   candidateSearch = "",
   onCandidateSearchChange,
@@ -66,7 +68,22 @@ export default function WeeklyScheduleGrid({
   saving = false,
 }) {
   const [activeDate, setActiveDate] = useState(null);
+  const [inputScheduleSearch, setInputScheduleSearch] = useState(scheduleSearch);
   const [inputSearch, setInputSearch] = useState(candidateSearch);
+
+  useEffect(() => {
+    setInputScheduleSearch(scheduleSearch);
+  }, [scheduleSearch]);
+
+  useEffect(() => {
+    if (!onScheduleSearchChange) return;
+    const timer = window.setTimeout(() => {
+      if (inputScheduleSearch !== scheduleSearch) {
+        onScheduleSearchChange(inputScheduleSearch);
+      }
+    }, 280);
+    return () => window.clearTimeout(timer);
+  }, [inputScheduleSearch, scheduleSearch, onScheduleSearchChange]);
 
   useEffect(() => {
     setInputSearch(candidateSearch);
@@ -142,7 +159,22 @@ export default function WeeklyScheduleGrid({
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {onScheduleSearchChange && (
+              <div className="relative w-52">
+                <Search
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-1/2 left-[14px] h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]"
+                />
+                <input
+                  type="text"
+                  value={inputScheduleSearch}
+                  onChange={(e) => setInputScheduleSearch(e.target.value)}
+                  placeholder="Tìm ca trực trên SQL..."
+                  className="glass-input glass-input--with-icon min-h-[36px] py-1 text-xs"
+                />
+              </div>
+            )}
             <button
               type="button"
               onClick={() => shiftWeek(-7)}

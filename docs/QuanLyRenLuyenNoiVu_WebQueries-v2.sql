@@ -1,45 +1,19 @@
 ﻿/* =========================================================================
-   LỚP TRUY VẤN ĐỌC DỮ LIỆU RIÊNG CHO ỨNG DỤNG WEB (WEB READ LAYER)
-   Tệp: QuanLyRenLuyenNoiVu_WebQueries.sql
+   LỚP TRUY VẤN ĐỌC & LỌC DỮ LIỆU 100% TẠI SQL SERVER (WEB READ LAYER — V2)
+   Tệp: QuanLyRenLuyenNoiVu_WebQueries-v2.sql
    Đề tài: HỆ THỐNG QUẢN LÝ RÈN LUYỆN KỶ LUẬT, NỘI VỤ VÀ ĐÁNH GIÁ ĐIỀU KIỆN TRANH THỦ CỦA HỌC VIÊN
    Cơ sở dữ liệu: QuanLyRenLuyenNoiVu (Microsoft SQL Server)
-   Điều kiện tiên quyết: Đã chạy thành công theo thứ tự:
-       1. QuanLyRenLuyenNoiVu_Bai1-v2.sql
-       2. QuanLyRenLuyenNoiVu_Bai2-v3.sql
-       3. QuanLyRenLuyenNoiVu_Bai3-v2.sql
-       4. QuanLyRenLuyenNoiVu_Bai4.sql
+   Điều kiện tiên quyết: Đã chạy Bai1-v2, Bai2-v3, Bai3-v2, Bai4 (và SeedData_Full-v2 nếu dùng bản full).
 
-   MỤC TIÊU:
-   - Bảo đảm 100% nguyên tắc "0 dòng truy vấn SQL viết tay trên ứng dụng Web":
-     Backend FastAPI chỉ gọi EXEC sp_... (18 SP Bài 3 cho Ghi/Cursor + 17 SP tệp này cho Đọc).
-   - Chuẩn hóa sẵn toàn bộ tên gọi tiếng Việt (TenDaiDoi, TenLCN, TenPhong, TenLoi, TenNhomLoi,
-     TenCapCham, TenNguoiGhiNhan...) để giao diện Web ẩn toàn bộ mã hệ thống.
-   - Tính sẵn các cờ kiểm soát giao diện (CoTheSua, CoTheXoa, CoTheGoCam, CoTheChinhSua, CoTheKhoa)
-     để Frontend khóa checkbox / nút bấm ngay trên danh sách tích chọn nhiều.
-
-   DANH SÁCH 17 STORED PROCEDURE ĐỌC DỮ LIỆU (sp_Web_*):
-   - Nhóm 1 – Danh mục ngữ cảnh & Bộ lọc (04 SP):
-       1.  sp_Web_LayDanhSachTuan            (Danh sách tuần công tác + đánh dấu tuần hiện tại)
-       2.  sp_Web_LayDanhSachDaiDoi          (Danh sách ĐĐ + tham số + quân số + trạng thái cấm tại tuần)
-       3.  sp_Web_LayDanhSachLop             (Danh sách Lớp chuyên ngành + quân số + Lớp trưởng)
-       4.  sp_Web_LayDanhSachPhong           (Danh sách Phòng ở + quân số Có mặt/Vắng + cờ Phòng ghép)
-   - Nhóm 2 – Quân số & Hồ sơ cá nhân (03 SP):
-       5.  sp_Web_LayQuanSoHocVien           (Danh sách học viên lọc linh hoạt theo ĐĐ/Lớp/Phòng/Trạng thái/Từ khóa)
-       6.  sp_Web_LayTongHopQuanSo           (Thẻ KPI quân số: Tổng, Có mặt, Tranh thủ, Đi viện, Công tác, Nghỉ phép)
-       7.  sp_Web_LayHoSoTuanHocVien         (Trang chủ cá nhân: Nhãn Xanh/Đỏ, điểm/ngưỡng, % ngưỡng, lý do)
-   - Nhóm 3 – Chi tiết vi phạm & Nhật ký kíp trực (02 SP):
-       8.  sp_Web_LayChiTietViPhamCaNhan     (Chi tiết lỗi cá nhân + cờ CoTheSua/CoTheXoa theo kíp trực & phân cấp)
-       9.  sp_Web_LayChiTietViPhamPhong      (Chi tiết lỗi phòng + số HV liên đới + cờ CoTheSua/CoTheXoa)
-   - Nhóm 4 – Thống kê thi đua (02 SP):
-       10. sp_Web_LayBangXepHangDaiDoi       (Xếp hạng Đại đội mặt bằng 1x + số HV đủ điều kiện tranh thủ)
-       11. sp_Web_LayBangXepHangLop          (Xếp hạng nội bộ các Lớp từ fn_BangXepHangThiDuaLop)
-   - Nhóm 5 – Lịch trực ban, Án phạt, Lệnh cấm, Danh mục lỗi & Tài khoản (06 SP):
-       12. sp_Web_LayLichTrucBan             (Lịch trực ban 2 cấp cho bảng 7 ngày + cờ CoTheChinhSua)
-       13. sp_Web_LayDanhSachCanBoTrucTD     (Cán bộ đủ điều kiện trực ban Tiểu đoàn — loại Thủ trưởng TĐ)
-       14. sp_Web_LayDanhSachAnPhat          (Danh sách án phạt + DenTuan + tên lỗi gốc + cờ CoTheSua/CoTheXoa)
-       15. sp_Web_LayLichSuCamTranhThu       (Lịch sử cấm 2 cấp + cờ CoTheGoCam chặn ĐĐ gỡ lệnh TĐ)
-       16. sp_Web_LayDanhMucLoi              (Danh mục lỗi kèm TenNhomLoi tiếng Việt + cờ CoTheXoa)
-       17. sp_Web_LayDanhSachTaiKhoan        (Danh sách tài khoản kèm cờ CoTheKhoa chặn tự khóa mình)
+   NÂNG CẤP V2 (TRIỆT TIÊU 100% BỘ LỌC TRÊN FRONTEND & PYTHON):
+   - Mọi ô tìm kiếm (@TuKhoa), bộ lọc đơn vị (@MaDaiDoi, @MaLCN, @MaPhong), bộ lọc trạng thái
+     (@TrangThai, @TrangThaiCam, @BiCam, @MucCanhBao, @CapCham, @NhomLoi, @LaLoiLon, @ChiLayHieuLuc,
+     @ChiLayPhongGhep, @LoaiNguoiDung) đều được xử lý hoàn toàn bằng mệnh đề WHERE trong SQL Server.
+   - Bổ sung tham số lọc tùy chọn (= NULL, tương thích ngược 100% với Bài 3) cho 02 Cursor:
+     + sp_TongHopDanhGiaTranhThuTuan: thêm @BiCam, @TuKhoa
+     + sp_CanhBaoViPhamTuan: thêm @MucCanhBao, @TuKhoa
+   - Frontend React và Backend FastAPI chỉ truyền tham số lọc xuống SQL Server, KHÔNG tự dùng
+     .filter() trên mảng để lọc hay tìm kiếm dữ liệu.
    ========================================================================= */
 
 USE [QuanLyRenLuyenNoiVu];
@@ -50,16 +24,19 @@ GO
    ========================================================================= */
 
 -- -------------------------------------------------------------------------
--- 1. sp_Web_LayDanhSachTuan: Danh sách tuần công tác cho Topbar & quản lý lịch tuần
+-- 1. sp_Web_LayDanhSachTuan: Danh sách tuần công tác (hỗ trợ lọc @LoaiTuan & @TuKhoa)
 -- -------------------------------------------------------------------------
 CREATE OR ALTER PROCEDURE [dbo].[sp_Web_LayDanhSachTuan]
-    @NgayHienTai date = NULL
+    @NgayHienTai date          = NULL,
+    @LoaiTuan    varchar(15)   = NULL, -- 'BinhThuong' | 'CamTranhThu'
+    @TuKhoa      nvarchar(100) = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
 
     IF @NgayHienTai IS NULL
         SET @NgayHienTai = CAST(GETDATE() AS date);
+    SET @TuKhoa = NULLIF(LTRIM(RTRIM(@TuKhoa)), N'');
 
     DECLARE @MaTuanHienTai int = (
         SELECT TOP 1 MaTuan
@@ -69,7 +46,6 @@ BEGIN
         ORDER BY MaTuan DESC
     );
 
-    -- Nếu ngày hiện tại chưa rơi vào tuần nào thì lấy tuần mới nhất làm mặc định
     IF @MaTuanHienTai IS NULL
         SELECT TOP 1 @MaTuanHienTai = MaTuan FROM [dbo].[LichTuan] ORDER BY MaTuan DESC;
 
@@ -83,20 +59,30 @@ BEGIN
         ISNULL(lt.GhiChu, N'') AS GhiChu,
         CASE WHEN lt.MaTuan = @MaTuanHienTai THEN CAST(1 AS bit) ELSE CAST(0 AS bit) END AS LaTuanHienTai
     FROM [dbo].[LichTuan] lt
+    WHERE (@LoaiTuan IS NULL OR lt.LoaiTuan = @LoaiTuan)
+      AND (
+          @TuKhoa IS NULL
+          OR lt.TenTuan LIKE N'%' + @TuKhoa + N'%'
+          OR ISNULL(lt.GhiChu, N'') LIKE N'%' + @TuKhoa + N'%'
+      )
     ORDER BY lt.MaTuan DESC;
 END;
 GO
 
 -- -------------------------------------------------------------------------
--- 2. sp_Web_LayDanhSachDaiDoi: Danh sách Đại đội kèm tham số, quân số & trạng thái cấm tại @MaTuan
+-- 2. sp_Web_LayDanhSachDaiDoi: Lọc Đại đội theo @MaDaiDoi, @TrangThaiCam & @TuKhoa tại SQL
 -- -------------------------------------------------------------------------
 CREATE OR ALTER PROCEDURE [dbo].[sp_Web_LayDanhSachDaiDoi]
-    @MaDaiDoi  varchar(7)   = NULL,
-    @MaTuan    int          = NULL,
-    @VaiTroXem nvarchar(50) = NULL
+    @MaDaiDoi     varchar(7)    = NULL,
+    @MaTuan       int           = NULL,
+    @VaiTroXem    nvarchar(50)  = NULL,
+    @TrangThaiCam bit           = NULL, -- 1 = Đang bị cấm riêng | 0 = Không bị cấm riêng
+    @TuKhoa       nvarchar(100) = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
+
+    SET @TuKhoa = NULLIF(LTRIM(RTRIM(@TuKhoa)), N'');
 
     SELECT
         dd.MaDaiDoi,
@@ -121,14 +107,12 @@ BEGIN
             WHEN cb.MaCB IS NOT NULL THEN cb.CapBac + N' ' + cb.HoTen + N' (' + cb.ChucVu + N')'
             ELSE NULL
         END AS TenNguoiCam,
-        -- Cờ kiểm soát checkbox/nút Gỡ lệnh cấm: Chỉ huy ĐĐ không được gỡ lệnh của Thủ trưởng TĐ
         CASE
             WHEN cdd.MaCamDD IS NULL THEN CAST(0 AS bit)
             WHEN @VaiTroXem = N'ThuTruongTieuDoan' THEN CAST(1 AS bit)
             WHEN @VaiTroXem = N'ChiHuyDaiDoi' AND cb.CapQuanLy = 'DaiDoi' THEN CAST(1 AS bit)
             ELSE CAST(0 AS bit)
         END AS CoTheGoCam,
-        -- Cờ kiểm soát checkbox/nút Bật lệnh cấm: Chỉ huy ĐĐ không được ghi đè lệnh của Thủ trưởng TĐ
         CASE
             WHEN @VaiTroXem = N'ThuTruongTieuDoan' THEN CAST(1 AS bit)
             WHEN @VaiTroXem = N'ChiHuyDaiDoi' AND (cdd.MaCamDD IS NULL OR cb.CapQuanLy = 'DaiDoi') THEN CAST(1 AS bit)
@@ -150,18 +134,31 @@ BEGIN
     LEFT JOIN [dbo].[CanBo] cb
         ON cdd.NguoiCam = cb.MaCB
     WHERE (@MaDaiDoi IS NULL OR dd.MaDaiDoi = @MaDaiDoi)
+      AND (
+          @TrangThaiCam IS NULL
+          OR (@TrangThaiCam = 1 AND cdd.MaCamDD IS NOT NULL)
+          OR (@TrangThaiCam = 0 AND cdd.MaCamDD IS NULL)
+      )
+      AND (
+          @TuKhoa IS NULL
+          OR dd.TenDaiDoi LIKE N'%' + @TuKhoa + N'%'
+          OR ISNULL(cdd.LyDo, N'') LIKE N'%' + @TuKhoa + N'%'
+      )
     ORDER BY dd.MaDaiDoi;
 END;
 GO
 
 -- -------------------------------------------------------------------------
--- 3. sp_Web_LayDanhSachLop: Danh sách Lớp chuyên ngành kèm quân số & Lớp trưởng
+-- 3. sp_Web_LayDanhSachLop: Danh sách Lớp chuyên ngành (lọc @MaDaiDoi, @TuKhoa)
 -- -------------------------------------------------------------------------
 CREATE OR ALTER PROCEDURE [dbo].[sp_Web_LayDanhSachLop]
-    @MaDaiDoi varchar(7) = NULL
+    @MaDaiDoi varchar(7)    = NULL,
+    @TuKhoa   nvarchar(100) = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
+
+    SET @TuKhoa = NULLIF(LTRIM(RTRIM(@TuKhoa)), N'');
 
     SELECT
         l.MaLCN,
@@ -174,23 +171,33 @@ BEGIN
         SUM(CASE WHEN hv.TrangThai = N'Có mặt'  THEN 1 ELSE 0 END) AS SoCoMat,
         SUM(CASE WHEN hv.TrangThai <> N'Có mặt' THEN 1 ELSE 0 END) AS SoVangMat
     FROM [dbo].[LopChuyenNganh] l
-    INNER JOIN [dbo].[DaiDoi] dd ON l.MaDaiDoi    = dd.MaDaiDoi
+    INNER JOIN [dbo].[DaiDoi] dd  ON l.MaDaiDoi    = dd.MaDaiDoi
     LEFT  JOIN [dbo].[HocVien] lt ON l.MaLopTruong = lt.MaHV
     LEFT  JOIN [dbo].[HocVien] hv ON l.MaLCN       = hv.MaLCN
     WHERE (@MaDaiDoi IS NULL OR l.MaDaiDoi = @MaDaiDoi)
+      AND (
+          @TuKhoa IS NULL
+          OR l.TenLCN LIKE N'%' + @TuKhoa + N'%'
+          OR dd.TenDaiDoi LIKE N'%' + @TuKhoa + N'%'
+          OR ISNULL(lt.HoTen, N'') LIKE N'%' + @TuKhoa + N'%'
+      )
     GROUP BY l.MaLCN, l.TenLCN, l.MaDaiDoi, dd.TenDaiDoi, l.MaLopTruong, lt.HoTen
     ORDER BY l.MaDaiDoi, l.TenLCN;
 END;
 GO
 
 -- -------------------------------------------------------------------------
--- 4. sp_Web_LayDanhSachPhong: Danh sách Phòng ở kèm tóm tắt quân số & cờ Phòng ghép
+-- 4. sp_Web_LayDanhSachPhong: Danh sách Phòng ở (lọc @MaDaiDoi, @ChiLayPhongGhep, @TuKhoa)
 -- -------------------------------------------------------------------------
 CREATE OR ALTER PROCEDURE [dbo].[sp_Web_LayDanhSachPhong]
-    @MaDaiDoi varchar(7) = NULL
+    @MaDaiDoi        varchar(7)    = NULL,
+    @ChiLayPhongGhep bit           = NULL, -- 1 = Chỉ phòng ghép | 0 = Chỉ phòng đơn | NULL = Tất cả
+    @TuKhoa          nvarchar(100) = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
+
+    SET @TuKhoa = NULLIF(LTRIM(RTRIM(@TuKhoa)), N'');
 
     SELECT
         p.MaPhong,
@@ -204,10 +211,25 @@ BEGIN
         COUNT(DISTINCT hv.MaLCN)                                   AS SoLopGhep,
         CASE WHEN COUNT(DISTINCT hv.MaLCN) > 1 THEN CAST(1 AS bit) ELSE CAST(0 AS bit) END AS LaPhongGhep
     FROM [dbo].[PhongO] p
-    INNER JOIN [dbo].[DaiDoi] dd ON p.MaDaiDoi = dd.MaDaiDoi
-    LEFT  JOIN [dbo].[HocVien] hv ON p.MaPhong = hv.MaPhong
+    INNER JOIN [dbo].[DaiDoi] dd  ON p.MaDaiDoi = dd.MaDaiDoi
+    LEFT  JOIN [dbo].[HocVien] hv ON p.MaPhong  = hv.MaPhong
     WHERE (@MaDaiDoi IS NULL OR p.MaDaiDoi = @MaDaiDoi)
+      AND (
+          @TuKhoa IS NULL
+          OR p.TenPhong   LIKE N'%' + @TuKhoa + N'%'
+          OR dd.TenDaiDoi LIKE N'%' + @TuKhoa + N'%'
+          OR EXISTS (
+              SELECT 1 FROM [dbo].[HocVien] hv2
+              WHERE hv2.MaPhong = p.MaPhong
+                AND (hv2.HoTen LIKE N'%' + @TuKhoa + N'%' OR hv2.MaHV LIKE '%' + @TuKhoa + '%')
+          )
+      )
     GROUP BY p.MaPhong, p.TenPhong, p.MaDaiDoi, dd.TenDaiDoi, p.SucChua
+    HAVING (
+        @ChiLayPhongGhep IS NULL
+        OR (@ChiLayPhongGhep = 1 AND COUNT(DISTINCT hv.MaLCN) > 1)
+        OR (@ChiLayPhongGhep = 0 AND COUNT(DISTINCT hv.MaLCN) <= 1)
+    )
     ORDER BY p.MaDaiDoi, p.MaPhong;
 END;
 GO
@@ -218,14 +240,15 @@ GO
    ========================================================================= */
 
 -- -------------------------------------------------------------------------
--- 5. sp_Web_LayQuanSoHocVien: Danh sách học viên (quân số, list tích chọn, xem thành viên phòng)
+-- 5. sp_Web_LayQuanSoHocVien: Lọc học viên theo ĐĐ/Lớp/Phòng/Trạng thái/Vắng mặt/Từ khóa
 -- -------------------------------------------------------------------------
 CREATE OR ALTER PROCEDURE [dbo].[sp_Web_LayQuanSoHocVien]
-    @MaDaiDoi  varchar(7)    = NULL,
-    @MaLCN     varchar(10)   = NULL,
-    @MaPhong   varchar(5)    = NULL,
-    @TrangThai nvarchar(20)  = NULL,
-    @TuKhoa    nvarchar(100) = NULL
+    @MaDaiDoi      varchar(7)    = NULL,
+    @MaLCN         varchar(10)   = NULL,
+    @MaPhong       varchar(5)    = NULL,
+    @TrangThai     nvarchar(20)  = NULL,
+    @ChiLayVangMat bit           = 0,    -- 1 = Chỉ lấy 4 trạng thái vắng mặt
+    @TuKhoa        nvarchar(100) = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -257,32 +280,36 @@ BEGIN
     INNER JOIN [dbo].[LopChuyenNganh] l ON hv.MaLCN   = l.MaLCN
     INNER JOIN [dbo].[PhongO] p         ON hv.MaPhong = p.MaPhong
     INNER JOIN [dbo].[DaiDoi] dd        ON l.MaDaiDoi = dd.MaDaiDoi
-    WHERE (@MaDaiDoi  IS NULL OR dd.MaDaiDoi  = @MaDaiDoi)
-      AND (@MaLCN     IS NULL OR l.MaLCN      = @MaLCN)
-      AND (@MaPhong   IS NULL OR p.MaPhong    = @MaPhong)
-      AND (@TrangThai IS NULL OR hv.TrangThai = @TrangThai)
+    WHERE (@MaDaiDoi      IS NULL OR dd.MaDaiDoi  = @MaDaiDoi)
+      AND (@MaLCN         IS NULL OR l.MaLCN      = @MaLCN)
+      AND (@MaPhong       IS NULL OR p.MaPhong    = @MaPhong)
+      AND (@TrangThai     IS NULL OR hv.TrangThai = @TrangThai)
+      AND (@ChiLayVangMat = 0     OR hv.TrangThai <> N'Có mặt')
       AND (
           @TuKhoa IS NULL
-          OR hv.HoTen    LIKE N'%' + @TuKhoa + N'%'
-          OR hv.MaHV     LIKE '%'  + @TuKhoa + '%'
-          OR p.TenPhong  LIKE N'%' + @TuKhoa + N'%'
-          OR l.TenLCN    LIKE N'%' + @TuKhoa + N'%'
+          OR hv.HoTen     LIKE N'%' + @TuKhoa + N'%'
+          OR hv.MaHV      LIKE '%'  + @TuKhoa + '%'
+          OR p.TenPhong   LIKE N'%' + @TuKhoa + N'%'
+          OR l.TenLCN     LIKE N'%' + @TuKhoa + N'%'
+          OR dd.TenDaiDoi LIKE N'%' + @TuKhoa + N'%'
       )
     ORDER BY dd.MaDaiDoi, l.TenLCN, hv.HoTen, hv.MaHV;
 END;
 GO
 
 -- -------------------------------------------------------------------------
--- 6. sp_Web_LayTongHopQuanSo: Thẻ KPI quân số theo Đại đội hoặc toàn Tiểu đoàn
+-- 6. sp_Web_LayTongHopQuanSo: Thẻ KPI quân số (hỗ trợ lọc theo @MaDaiDoi, @MaLCN, @MaPhong)
 -- -------------------------------------------------------------------------
 CREATE OR ALTER PROCEDURE [dbo].[sp_Web_LayTongHopQuanSo]
-    @MaDaiDoi varchar(7) = NULL
+    @MaDaiDoi varchar(7)  = NULL,
+    @MaLCN    varchar(10) = NULL,
+    @MaPhong  varchar(5)  = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
 
     SELECT
-        COUNT(hv.MaHV)                                               AS TongQuanSo,
+        COUNT(hv.MaHV)                                                          AS TongQuanSo,
         ISNULL(SUM(CASE WHEN hv.TrangThai = N'Có mặt'    THEN 1 ELSE 0 END), 0) AS SoCoMat,
         ISNULL(SUM(CASE WHEN hv.TrangThai <> N'Có mặt'   THEN 1 ELSE 0 END), 0) AS SoVangMat,
         ISNULL(SUM(CASE WHEN hv.TrangThai = N'Tranh thủ' THEN 1 ELSE 0 END), 0) AS SoTranhThu,
@@ -291,12 +318,14 @@ BEGIN
         ISNULL(SUM(CASE WHEN hv.TrangThai = N'Nghỉ phép' THEN 1 ELSE 0 END), 0) AS SoNghiPhep
     FROM [dbo].[HocVien] hv
     INNER JOIN [dbo].[LopChuyenNganh] l ON hv.MaLCN = l.MaLCN
-    WHERE (@MaDaiDoi IS NULL OR l.MaDaiDoi = @MaDaiDoi);
+    WHERE (@MaDaiDoi IS NULL OR l.MaDaiDoi = @MaDaiDoi)
+      AND (@MaLCN    IS NULL OR hv.MaLCN   = @MaLCN)
+      AND (@MaPhong  IS NULL OR hv.MaPhong = @MaPhong);
 END;
 GO
 
 -- -------------------------------------------------------------------------
--- 7. sp_Web_LayHoSoTuanHocVien: Tổng quan tuần của 1 học viên (Trang chủ HV & tra cứu sâu)
+-- 7. sp_Web_LayHoSoTuanHocVien: Tổng quan tuần của 1 học viên
 -- -------------------------------------------------------------------------
 CREATE OR ALTER PROCEDURE [dbo].[sp_Web_LayHoSoTuanHocVien]
     @MaHV   varchar(9),
@@ -350,26 +379,30 @@ GO
    ========================================================================= */
 
 -- -------------------------------------------------------------------------
--- 8. sp_Web_LayChiTietViPhamCaNhan: Danh sách lỗi cá nhân + cờ CoTheSua / CoTheXoa
+-- 8. sp_Web_LayChiTietViPhamCaNhan: Lọc đầy đủ tại SQL (thêm @MaPhong, @NhomLoi, @TuKhoa)
 -- -------------------------------------------------------------------------
 CREATE OR ALTER PROCEDURE [dbo].[sp_Web_LayChiTietViPhamCaNhan]
-    @MaTuan       int          = NULL,
-    @MaDaiDoi     varchar(7)   = NULL,
-    @MaLCN        varchar(10)  = NULL,
-    @MaHV         varchar(9)   = NULL,
-    @CapCham      varchar(8)   = NULL,
-    @NguoiGhiNhan varchar(10)  = NULL,
-    @NgayGhiNhan  date         = NULL,
-    @ChiLayLoiGoc bit          = 0,    -- 1 = Loại trừ NVCN00 (dùng cho bảng quản lý/nhật ký lỗi cá nhân)
-    @NguoiXem     varchar(10)  = NULL,
-    @VaiTroXem    nvarchar(50) = NULL, -- 'ThuTruongTieuDoan' | 'ChiHuyDaiDoi' | 'TrucBanDaiDoi' | 'TrucBanTieuDoan' | 'TroLyTieuDoan' | 'LopTruong' | 'HocVien'
-    @NgayHienTai  date         = NULL
+    @MaTuan       int           = NULL,
+    @MaDaiDoi     varchar(7)    = NULL,
+    @MaLCN        varchar(10)   = NULL,
+    @MaPhong      varchar(5)    = NULL,
+    @MaHV         varchar(9)    = NULL,
+    @CapCham      varchar(8)    = NULL,
+    @NhomLoi      varchar(20)   = NULL, -- 'ViPham' | 'NoiVuCaNhan'
+    @NguoiGhiNhan varchar(10)   = NULL,
+    @NgayGhiNhan  date          = NULL,
+    @ChiLayLoiGoc bit           = 0,
+    @TuKhoa       nvarchar(100) = NULL,
+    @NguoiXem     varchar(10)   = NULL,
+    @VaiTroXem    nvarchar(50)  = NULL,
+    @NgayHienTai  date          = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
 
     IF @NgayHienTai IS NULL
         SET @NgayHienTai = CAST(GETDATE() AS date);
+    SET @TuKhoa = NULLIF(LTRIM(RTRIM(@TuKhoa)), N'');
 
     SELECT
         vp.MaVP,
@@ -408,7 +441,6 @@ BEGIN
         ISNULL(vp.GhiChu, N'') AS GhiChu,
         CASE WHEN EXISTS (SELECT 1 FROM [dbo].[AnPhatCam] ap WHERE ap.MaVP = vp.MaVP)
              THEN CAST(1 AS bit) ELSE CAST(0 AS bit) END AS DaGanAnPhat,
-        -- Cờ kiểm soát nút Sửa (trùng khớp 100% logic sp_SuaViPhamTrongKipTruc)
         CASE
             WHEN vp.MaVPPGoc IS NOT NULL OR vp.MaLoi = 'NVCN00' THEN CAST(0 AS bit)
             WHEN @VaiTroXem = N'ThuTruongTieuDoan' AND vp.CapCham = 'TieuDoan' THEN CAST(1 AS bit)
@@ -423,7 +455,6 @@ BEGIN
                  THEN CAST(1 AS bit)
             ELSE CAST(0 AS bit)
         END AS CoTheSua,
-        -- Cờ kiểm soát checkbox Xóa (trùng khớp 100% logic sp_XoaViPhamTrongKipTruc)
         CASE
             WHEN vp.MaVPPGoc IS NOT NULL OR vp.MaLoi = 'NVCN00' THEN CAST(0 AS bit)
             WHEN EXISTS (SELECT 1 FROM [dbo].[AnPhatCam] ap WHERE ap.MaVP = vp.MaVP) THEN CAST(0 AS bit)
@@ -451,34 +482,47 @@ BEGIN
     WHERE (@MaTuan       IS NULL OR vp.MaTuan       = @MaTuan)
       AND (@MaDaiDoi     IS NULL OR dd.MaDaiDoi     = @MaDaiDoi)
       AND (@MaLCN        IS NULL OR l.MaLCN         = @MaLCN)
+      AND (@MaPhong      IS NULL OR p.MaPhong       = @MaPhong)
       AND (@MaHV         IS NULL OR vp.MaHV         = @MaHV)
       AND (@CapCham      IS NULL OR vp.CapCham      = @CapCham)
+      AND (@NhomLoi      IS NULL OR dm.NhomLoi      = @NhomLoi)
       AND (@NguoiGhiNhan IS NULL OR vp.NguoiGhiNhan = @NguoiGhiNhan)
       AND (@NgayGhiNhan  IS NULL OR CAST(vp.ThoiGianViPham AS date) = @NgayGhiNhan)
       AND (@ChiLayLoiGoc = 0     OR (vp.MaVPPGoc IS NULL AND vp.MaLoi <> 'NVCN00'))
+      AND (
+          @TuKhoa IS NULL
+          OR hv.HoTen  LIKE N'%' + @TuKhoa + N'%'
+          OR hv.MaHV   LIKE '%'  + @TuKhoa + '%'
+          OR dm.TenLoi LIKE N'%' + @TuKhoa + N'%'
+          OR l.TenLCN  LIKE N'%' + @TuKhoa + N'%'
+          OR p.TenPhong LIKE N'%' + @TuKhoa + N'%'
+          OR ISNULL(vp.GhiChu, N'') LIKE N'%' + @TuKhoa + N'%'
+      )
     ORDER BY vp.ThoiGianViPham DESC, vp.MaVP DESC;
 END;
 GO
 
 -- -------------------------------------------------------------------------
--- 9. sp_Web_LayChiTietViPhamPhong: Danh sách lỗi nội vụ tập thể phòng + cờ CoTheSua / CoTheXoa
+-- 9. sp_Web_LayChiTietViPhamPhong: Lọc lỗi nội vụ phòng tại SQL (thêm @TuKhoa)
 -- -------------------------------------------------------------------------
 CREATE OR ALTER PROCEDURE [dbo].[sp_Web_LayChiTietViPhamPhong]
-    @MaTuan       int          = NULL,
-    @MaDaiDoi     varchar(7)   = NULL,
-    @MaPhong      varchar(5)   = NULL,
-    @CapCham      varchar(8)   = NULL,
-    @NguoiGhiNhan varchar(10)  = NULL,
-    @NgayGhiNhan  date         = NULL,
-    @NguoiXem     varchar(10)  = NULL,
-    @VaiTroXem    nvarchar(50) = NULL,
-    @NgayHienTai  date         = NULL
+    @MaTuan       int           = NULL,
+    @MaDaiDoi     varchar(7)    = NULL,
+    @MaPhong      varchar(5)    = NULL,
+    @CapCham      varchar(8)    = NULL,
+    @NguoiGhiNhan varchar(10)   = NULL,
+    @NgayGhiNhan  date          = NULL,
+    @TuKhoa       nvarchar(100) = NULL,
+    @NguoiXem     varchar(10)   = NULL,
+    @VaiTroXem    nvarchar(50)  = NULL,
+    @NgayHienTai  date          = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
 
     IF @NgayHienTai IS NULL
         SET @NgayHienTai = CAST(GETDATE() AS date);
+    SET @TuKhoa = NULLIF(LTRIM(RTRIM(@TuKhoa)), N'');
 
     SELECT
         vpp.MaVPP,
@@ -502,7 +546,6 @@ BEGIN
             INNER JOIN [dbo].[ViPhamCaNhan] vp ON ap.MaVP = vp.MaVP
             WHERE vp.MaVPPGoc = vpp.MaVPP
         ) THEN CAST(1 AS bit) ELSE CAST(0 AS bit) END AS CoLienDoiGanAnPhat,
-        -- Cờ kiểm soát nút Sửa
         CASE
             WHEN @VaiTroXem = N'ThuTruongTieuDoan' AND vpp.CapCham = 'TieuDoan' THEN CAST(1 AS bit)
             WHEN @VaiTroXem = N'ChiHuyDaiDoi'      AND vpp.CapCham = 'DaiDoi'   THEN CAST(1 AS bit)
@@ -516,7 +559,6 @@ BEGIN
                  THEN CAST(1 AS bit)
             ELSE CAST(0 AS bit)
         END AS CoTheSua,
-        -- Cờ kiểm soát checkbox Xóa
         CASE
             WHEN EXISTS (
                 SELECT 1 FROM [dbo].[AnPhatCam] ap
@@ -553,6 +595,12 @@ BEGIN
       AND (@CapCham      IS NULL OR vpp.CapCham      = @CapCham)
       AND (@NguoiGhiNhan IS NULL OR vpp.NguoiGhiNhan = @NguoiGhiNhan)
       AND (@NgayGhiNhan  IS NULL OR CAST(vpp.ThoiGianCham AS date) = @NgayGhiNhan)
+      AND (
+          @TuKhoa IS NULL
+          OR p.TenPhong   LIKE N'%' + @TuKhoa + N'%'
+          OR dd.TenDaiDoi LIKE N'%' + @TuKhoa + N'%'
+          OR dm.TenLoi    LIKE N'%' + @TuKhoa + N'%'
+      )
     ORDER BY vpp.ThoiGianCham DESC, vpp.MaVPP DESC;
 END;
 GO
@@ -563,47 +611,63 @@ GO
    ========================================================================= */
 
 -- -------------------------------------------------------------------------
--- 10. sp_Web_LayBangXepHangDaiDoi: Bảng xếp hạng các Đại đội (mặt bằng mặc định 1x)
+-- 10. sp_Web_LayBangXepHangDaiDoi: Xếp hạng Đại đội (hỗ trợ @TuKhoa)
 -- -------------------------------------------------------------------------
 CREATE OR ALTER PROCEDURE [dbo].[sp_Web_LayBangXepHangDaiDoi]
-    @MaTuan int
+    @MaTuan int,
+    @TuKhoa nvarchar(100) = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
 
-    SELECT
-        tk.MaTuan,
-        lt.TenTuan,
-        tk.MaDaiDoi,
-        dd.TenDaiDoi,
-        tk.QuanSoThoiDiem,
-        tk.TongDiemTruTapThe,
-        tk.TongDiemTruCaNhan,
-        tk.TongDiemTru,
-        tk.DiemTrungBinh,
-        [dbo].[fn_DemSoHocVienDuDieuKien](tk.MaDaiDoi, tk.MaTuan) AS SoHVDuDieuKien,
-        RANK() OVER (ORDER BY tk.DiemTrungBinh ASC) AS XepHangToanTieuDoan,
-        tk.CapNhatLanCuoi
-    FROM [dbo].[ThongKeDaiDoi] tk
-    INNER JOIN [dbo].[DaiDoi] dd   ON tk.MaDaiDoi = dd.MaDaiDoi
-    INNER JOIN [dbo].[LichTuan] lt ON tk.MaTuan   = lt.MaTuan
-    WHERE tk.MaTuan = @MaTuan
-    ORDER BY XepHangToanTieuDoan, dd.TenDaiDoi;
+    SET @TuKhoa = NULLIF(LTRIM(RTRIM(@TuKhoa)), N'');
+
+    ;WITH BangXH AS (
+        SELECT
+            tk.MaTuan,
+            lt.TenTuan,
+            tk.MaDaiDoi,
+            dd.TenDaiDoi,
+            tk.QuanSoThoiDiem,
+            tk.TongDiemTruTapThe,
+            tk.TongDiemTruCaNhan,
+            tk.TongDiemTru,
+            tk.DiemTrungBinh,
+            [dbo].[fn_DemSoHocVienDuDieuKien](tk.MaDaiDoi, tk.MaTuan) AS SoHVDuDieuKien,
+            RANK() OVER (ORDER BY tk.DiemTrungBinh ASC) AS XepHangToanTieuDoan,
+            tk.CapNhatLanCuoi
+        FROM [dbo].[ThongKeDaiDoi] tk
+        INNER JOIN [dbo].[DaiDoi] dd   ON tk.MaDaiDoi = dd.MaDaiDoi
+        INNER JOIN [dbo].[LichTuan] lt ON tk.MaTuan   = lt.MaTuan
+        WHERE tk.MaTuan = @MaTuan
+    )
+    SELECT *
+    FROM BangXH
+    WHERE (@TuKhoa IS NULL OR TenDaiDoi LIKE N'%' + @TuKhoa + N'%')
+    ORDER BY XepHangToanTieuDoan, TenDaiDoi;
 END;
 GO
 
 -- -------------------------------------------------------------------------
--- 11. sp_Web_LayBangXepHangLop: Bảng xếp hạng nội bộ các Lớp (gọi fn_BangXepHangThiDuaLop)
+-- 11. sp_Web_LayBangXepHangLop: Xếp hạng nội bộ các Lớp (hỗ trợ @TuKhoa)
 -- -------------------------------------------------------------------------
 CREATE OR ALTER PROCEDURE [dbo].[sp_Web_LayBangXepHangLop]
     @MaTuan   int,
-    @MaDaiDoi varchar(7) = NULL
+    @MaDaiDoi varchar(7)    = NULL,
+    @TuKhoa   nvarchar(100) = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
 
+    SET @TuKhoa = NULLIF(LTRIM(RTRIM(@TuKhoa)), N'');
+
     SELECT *
     FROM [dbo].[fn_BangXepHangThiDuaLop](@MaDaiDoi, @MaTuan)
+    WHERE (
+        @TuKhoa IS NULL
+        OR TenLCN    LIKE N'%' + @TuKhoa + N'%'
+        OR TenDaiDoi LIKE N'%' + @TuKhoa + N'%'
+    )
     ORDER BY MaDaiDoi, XepHangTrongDaiDoi, TenLCN;
 END;
 GO
@@ -614,20 +678,22 @@ GO
    ========================================================================= */
 
 -- -------------------------------------------------------------------------
--- 12. sp_Web_LayLichTrucBan: Lịch trực ban 2 cấp cho bảng 7 ngày hoặc theo tháng
+-- 12. sp_Web_LayLichTrucBan: Lịch trực ban 2 cấp (hỗ trợ @TuKhoa)
 -- -------------------------------------------------------------------------
 CREATE OR ALTER PROCEDURE [dbo].[sp_Web_LayLichTrucBan]
-    @CapTruc     varchar(8),         -- 'DaiDoi' | 'TieuDoan'
-    @MaDaiDoi    varchar(7) = NULL,
-    @TuNgay      date       = NULL,
-    @DenNgay     date       = NULL,
-    @NgayHienTai date       = NULL
+    @CapTruc     varchar(8),
+    @MaDaiDoi    varchar(7)    = NULL,
+    @TuNgay      date          = NULL,
+    @DenNgay     date          = NULL,
+    @TuKhoa      nvarchar(100) = NULL,
+    @NgayHienTai date          = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
 
     IF @NgayHienTai IS NULL
         SET @NgayHienTai = CAST(GETDATE() AS date);
+    SET @TuKhoa = NULLIF(LTRIM(RTRIM(@TuKhoa)), N'');
 
     SELECT
         ltb.MaLich,
@@ -659,16 +725,22 @@ BEGIN
       AND (@CapTruc <> 'DaiDoi' OR @MaDaiDoi IS NULL OR ltb.MaDaiDoi = @MaDaiDoi)
       AND (@TuNgay  IS NULL OR ltb.NgayTruc >= @TuNgay)
       AND (@DenNgay IS NULL OR ltb.NgayTruc <= @DenNgay)
+      AND (
+          @TuKhoa IS NULL
+          OR hv.HoTen     LIKE N'%' + @TuKhoa + N'%'
+          OR cbTruc.HoTen LIKE N'%' + @TuKhoa + N'%'
+          OR l.TenLCN     LIKE N'%' + @TuKhoa + N'%'
+      )
     ORDER BY ltb.NgayTruc ASC;
 END;
 GO
 
 -- -------------------------------------------------------------------------
--- 13. sp_Web_LayDanhSachCanBoTrucTD: Danh sách cán bộ đủ điều kiện trực ban Tiểu đoàn
---     (Trợ lý Tiểu đoàn & Cán bộ Đại đội — loại bỏ hoàn toàn Thủ trưởng Tiểu đoàn)
+-- 13. sp_Web_LayDanhSachCanBoTrucTD: Danh sách cán bộ trực Tiểu đoàn (lọc @MaDaiDoi & @TuKhoa)
 -- -------------------------------------------------------------------------
 CREATE OR ALTER PROCEDURE [dbo].[sp_Web_LayDanhSachCanBoTrucTD]
-    @TuKhoa nvarchar(100) = NULL
+    @MaDaiDoi varchar(7)    = NULL,
+    @TuKhoa   nvarchar(100) = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -688,10 +760,12 @@ BEGIN
     FROM [dbo].[CanBo] cb
     LEFT JOIN [dbo].[DaiDoi] dd ON cb.MaDaiDoi = dd.MaDaiDoi
     WHERE NOT (cb.CapQuanLy = 'TieuDoan' AND cb.ChucVu NOT LIKE N'%Trợ lý%')
+      AND (@MaDaiDoi IS NULL OR cb.MaDaiDoi = @MaDaiDoi)
       AND (
           @TuKhoa IS NULL
-          OR cb.HoTen   LIKE N'%' + @TuKhoa + N'%'
-          OR cb.ChucVu  LIKE N'%' + @TuKhoa + N'%'
+          OR cb.HoTen     LIKE N'%' + @TuKhoa + N'%'
+          OR cb.ChucVu    LIKE N'%' + @TuKhoa + N'%'
+          OR cb.CapBac    LIKE N'%' + @TuKhoa + N'%'
           OR dd.TenDaiDoi LIKE N'%' + @TuKhoa + N'%'
       )
     ORDER BY cb.CapQuanLy DESC, cb.MaDaiDoi, cb.HoTen;
@@ -699,19 +773,22 @@ END;
 GO
 
 -- -------------------------------------------------------------------------
--- 14. sp_Web_LayDanhSachAnPhat: Danh sách án phạt cấm + DenTuan + cờ CoTheSua/CoTheXoa
+-- 14. sp_Web_LayDanhSachAnPhat: Danh sách án phạt (thêm @TuKhoa lọc tại SQL)
 -- -------------------------------------------------------------------------
 CREATE OR ALTER PROCEDURE [dbo].[sp_Web_LayDanhSachAnPhat]
-    @MaDaiDoi       varchar(7)   = NULL,
-    @MaLCN          varchar(10)  = NULL,
-    @MaHV           varchar(9)   = NULL,
-    @MaTuanHieuLuc  int          = NULL, -- Truyền @MaTuan để đánh dấu & lọc án phạt đang hiệu lực
-    @ChiLayHieuLuc  bit          = 0,
-    @NguoiXem       varchar(10)  = NULL,
-    @VaiTroXem      nvarchar(50) = NULL
+    @MaDaiDoi      varchar(7)    = NULL,
+    @MaLCN         varchar(10)   = NULL,
+    @MaHV          varchar(9)    = NULL,
+    @MaTuanHieuLuc int           = NULL,
+    @ChiLayHieuLuc bit           = 0,
+    @TuKhoa        nvarchar(100) = NULL,
+    @NguoiXem      varchar(10)   = NULL,
+    @VaiTroXem     nvarchar(50)  = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
+
+    SET @TuKhoa = NULLIF(LTRIM(RTRIM(@TuKhoa)), N'');
 
     SELECT
         ap.MaAnPhat,
@@ -741,7 +818,6 @@ BEGIN
             THEN CAST(1 AS bit)
             ELSE CAST(0 AS bit)
         END AS DangHieuLuc,
-        -- Cờ kiểm soát Sửa/Xóa (khớp sp_QuanLyAnPhatCam)
         CASE
             WHEN @VaiTroXem = N'ChiHuyDaiDoi' THEN CAST(1 AS bit)
             WHEN @VaiTroXem = N'LopTruong' AND ap.NguoiNhap = @NguoiXem THEN CAST(1 AS bit)
@@ -753,13 +829,13 @@ BEGIN
             ELSE CAST(0 AS bit)
         END AS CoTheXoa
     FROM [dbo].[AnPhatCam] ap
-    INNER JOIN [dbo].[HocVien] hv       ON ap.MaHV   = hv.MaHV
-    INNER JOIN [dbo].[LopChuyenNganh] l ON hv.MaLCN  = l.MaLCN
+    INNER JOIN [dbo].[HocVien] hv       ON ap.MaHV    = hv.MaHV
+    INNER JOIN [dbo].[LopChuyenNganh] l ON hv.MaLCN   = l.MaLCN
     INNER JOIN [dbo].[DaiDoi] dd        ON l.MaDaiDoi = dd.MaDaiDoi
-    INNER JOIN [dbo].[LichTuan] ltTu    ON ap.TuTuan = ltTu.MaTuan
+    INNER JOIN [dbo].[LichTuan] ltTu    ON ap.TuTuan  = ltTu.MaTuan
     LEFT  JOIN [dbo].[LichTuan] ltDen   ON (ap.TuTuan + ap.SoTuanCam - 1) = ltDen.MaTuan
-    LEFT  JOIN [dbo].[ViPhamCaNhan] vp  ON ap.MaVP   = vp.MaVP
-    LEFT  JOIN [dbo].[DanhMucLoi] dm    ON vp.MaLoi  = dm.MaLoi
+    LEFT  JOIN [dbo].[ViPhamCaNhan] vp  ON ap.MaVP    = vp.MaVP
+    LEFT  JOIN [dbo].[DanhMucLoi] dm    ON vp.MaLoi   = dm.MaLoi
     LEFT  JOIN [dbo].[CanBo] cbNhap     ON ap.NguoiNhap = cbNhap.MaCB
     LEFT  JOIN [dbo].[HocVien] hvNhap   ON ap.NguoiNhap = hvNhap.MaHV
     WHERE (@MaDaiDoi IS NULL OR dd.MaDaiDoi = @MaDaiDoi)
@@ -770,20 +846,31 @@ BEGIN
           OR @MaTuanHieuLuc IS NULL
           OR (@MaTuanHieuLuc >= ap.TuTuan AND @MaTuanHieuLuc < (ap.TuTuan + ap.SoTuanCam))
       )
+      AND (
+          @TuKhoa IS NULL
+          OR hv.HoTen  LIKE N'%' + @TuKhoa + N'%'
+          OR hv.MaHV   LIKE '%'  + @TuKhoa + '%'
+          OR l.TenLCN  LIKE N'%' + @TuKhoa + N'%'
+          OR ap.LyDo   LIKE N'%' + @TuKhoa + N'%'
+          OR ISNULL(dm.TenLoi, N'') LIKE N'%' + @TuKhoa + N'%'
+      )
     ORDER BY ap.TuTuan DESC, ap.MaAnPhat DESC;
 END;
 GO
 
 -- -------------------------------------------------------------------------
--- 15. sp_Web_LayLichSuCamTranhThu: Lịch sử lệnh cấm riêng Đại đội + cờ CoTheGoCam
+-- 15. sp_Web_LayLichSuCamTranhThu: Lịch sử cấm riêng Đại đội (thêm @TuKhoa)
 -- -------------------------------------------------------------------------
 CREATE OR ALTER PROCEDURE [dbo].[sp_Web_LayLichSuCamTranhThu]
-    @MaDaiDoi  varchar(7)   = NULL,
-    @MaTuan    int          = NULL,
-    @VaiTroXem nvarchar(50) = NULL
+    @MaDaiDoi  varchar(7)    = NULL,
+    @MaTuan    int           = NULL,
+    @TuKhoa    nvarchar(100) = NULL,
+    @VaiTroXem nvarchar(50)  = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
+
+    SET @TuKhoa = NULLIF(LTRIM(RTRIM(@TuKhoa)), N'');
 
     SELECT
         cdd.MaCamDD,
@@ -808,19 +895,29 @@ BEGIN
     INNER JOIN [dbo].[CanBo] cb    ON cdd.NguoiCam = cb.MaCB
     WHERE (@MaDaiDoi IS NULL OR cdd.MaDaiDoi = @MaDaiDoi)
       AND (@MaTuan   IS NULL OR cdd.MaTuan   = @MaTuan)
+      AND (
+          @TuKhoa IS NULL
+          OR dd.TenDaiDoi LIKE N'%' + @TuKhoa + N'%'
+          OR cdd.LyDo     LIKE N'%' + @TuKhoa + N'%'
+          OR lt.TenTuan   LIKE N'%' + @TuKhoa + N'%'
+      )
     ORDER BY cdd.MaTuan DESC, cdd.NgayCapNhat DESC;
 END;
 GO
 
 -- -------------------------------------------------------------------------
--- 16. sp_Web_LayDanhMucLoi: Danh mục lỗi chuẩn tiếng Việt + cờ CoTheXoa
+-- 16. sp_Web_LayDanhMucLoi: Lọc danh mục lỗi theo @NhomLoi, @LaLoiLon & @TuKhoa tại SQL
 -- -------------------------------------------------------------------------
 CREATE OR ALTER PROCEDURE [dbo].[sp_Web_LayDanhMucLoi]
-    @NhomLoi      varchar(20) = NULL, -- 'ViPham' | 'NoiVuCaNhan' | 'NoiVuTapThe' | 'CaNhan' (gồm ViPham + NoiVuCaNhan)
-    @BaoGomNVCN00 bit         = 0     -- 0 = Ẩn NVCN00 (dùng cho List chấm lỗi); 1 = Hiện đủ (dùng cho màn hình Thủ trưởng TĐ)
+    @NhomLoi      varchar(20)   = NULL, -- 'ViPham' | 'NoiVuCaNhan' | 'NoiVuTapThe' | 'CaNhan'
+    @BaoGomNVCN00 bit           = 0,
+    @LaLoiLon     bit           = NULL, -- 1 = Chỉ lỗi lớn | 0 = Chỉ lỗi thường | NULL = Tất cả
+    @TuKhoa       nvarchar(100) = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
+
+    SET @TuKhoa = NULLIF(LTRIM(RTRIM(@TuKhoa)), N'');
 
     SELECT
         dm.MaLoi,
@@ -851,6 +948,11 @@ BEGIN
           OR (@NhomLoi = 'CaNhan' AND dm.NhomLoi IN ('ViPham', 'NoiVuCaNhan'))
           OR dm.NhomLoi = @NhomLoi
       )
+      AND (@LaLoiLon IS NULL OR dm.LaLoiLon = @LaLoiLon)
+      AND (
+          @TuKhoa IS NULL
+          OR dm.TenLoi LIKE N'%' + @TuKhoa + N'%'
+      )
     ORDER BY
         CASE dm.NhomLoi WHEN 'ViPham' THEN 1 WHEN 'NoiVuCaNhan' THEN 2 ELSE 3 END,
         dm.LaLoiLon DESC,
@@ -860,7 +962,7 @@ END;
 GO
 
 -- -------------------------------------------------------------------------
--- 17. sp_Web_LayDanhSachTaiKhoan: Danh sách tài khoản (Chỉ huy ĐĐ / Thủ trưởng TĐ) + cờ CoTheKhoa
+-- 17. sp_Web_LayDanhSachTaiKhoan: Lọc tài khoản theo ĐĐ/Loại/Trạng thái/Từ khóa tại SQL
 -- -------------------------------------------------------------------------
 CREATE OR ALTER PROCEDURE [dbo].[sp_Web_LayDanhSachTaiKhoan]
     @MaDaiDoi      varchar(7)    = NULL,
@@ -891,11 +993,11 @@ BEGIN
         CASE WHEN tk.TrangThaiHoatDong = 1 THEN N'Đang hoạt động' ELSE N'Đã khóa' END AS TenTrangThai,
         CASE WHEN tk.TenDangNhap = @NguoiXem THEN CAST(0 AS bit) ELSE CAST(1 AS bit) END AS CoTheKhoa
     FROM [dbo].[TaiKhoan] tk
-    LEFT JOIN [dbo].[HocVien] hv       ON tk.MaHV      = hv.MaHV
-    LEFT JOIN [dbo].[LopChuyenNganh] l ON hv.MaLCN     = l.MaLCN
-    LEFT JOIN [dbo].[DaiDoi] ddHV      ON l.MaDaiDoi   = ddHV.MaDaiDoi
-    LEFT JOIN [dbo].[CanBo] cb         ON tk.MaCB      = cb.MaCB
-    LEFT JOIN [dbo].[DaiDoi] ddCB      ON cb.MaDaiDoi  = ddCB.MaDaiDoi
+    LEFT JOIN [dbo].[HocVien] hv       ON tk.MaHV     = hv.MaHV
+    LEFT JOIN [dbo].[LopChuyenNganh] l ON hv.MaLCN    = l.MaLCN
+    LEFT JOIN [dbo].[DaiDoi] ddHV      ON l.MaDaiDoi  = ddHV.MaDaiDoi
+    LEFT JOIN [dbo].[CanBo] cb         ON tk.MaCB     = cb.MaCB
+    LEFT JOIN [dbo].[DaiDoi] ddCB      ON cb.MaDaiDoi = ddCB.MaDaiDoi
     WHERE (@MaDaiDoi      IS NULL OR COALESCE(ddHV.MaDaiDoi, ddCB.MaDaiDoi) = @MaDaiDoi)
       AND (@LoaiNguoiDung IS NULL OR tk.LoaiNguoiDung = @LoaiNguoiDung)
       AND (@TrangThai     IS NULL OR tk.TrangThaiHoatDong = @TrangThai)
@@ -905,6 +1007,7 @@ BEGIN
           OR hv.HoTen       LIKE N'%' + @TuKhoa + N'%'
           OR cb.HoTen       LIKE N'%' + @TuKhoa + N'%'
           OR l.TenLCN       LIKE N'%' + @TuKhoa + N'%'
+          OR cb.ChucVu      LIKE N'%' + @TuKhoa + N'%'
       )
     ORDER BY
         CASE WHEN tk.LoaiNguoiDung = 'CanBo' THEN 0 ELSE 1 END,
@@ -915,9 +1018,334 @@ GO
 
 
 /* =========================================================================
-   PHÂN QUYỀN THỰC THI (GRANT EXECUTE) 17 SP ĐỌC DỮ LIỆU CHO 05 ROLE
+   NHÓM 6: NÂNG CẤP BỘ LỌC SQL CHO 02 CURSOR NGHIỆP VỤ (TƯƠNG THÍCH NGƯỢC 100%)
    ========================================================================= */
 
+-- -------------------------------------------------------------------------
+-- 18. sp_TongHopDanhGiaTranhThuTuan (CURSOR 1 — bổ sung @BiCam & @TuKhoa)
+-- -------------------------------------------------------------------------
+CREATE OR ALTER PROCEDURE [dbo].[sp_TongHopDanhGiaTranhThuTuan]
+    @MaTuan   int,
+    @MaDaiDoi varchar(7)    = NULL,
+    @MaLCN    varchar(10)   = NULL,
+    @BiCam    bit           = NULL, -- 1 = Chỉ Bị cấm (Nhãn Đỏ) | 0 = Chỉ Đủ điều kiện (Nhãn Xanh) | NULL = Tất cả
+    @TuKhoa   nvarchar(100) = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    SET @TuKhoa = NULLIF(LTRIM(RTRIM(@TuKhoa)), N'');
+
+    DECLARE @TenTuan nvarchar(40), @LoaiTuan varchar(15), @GhiChuTuan nvarchar(200);
+    SELECT @TenTuan = TenTuan, @LoaiTuan = LoaiTuan, @GhiChuTuan = GhiChu
+    FROM [dbo].[LichTuan]
+    WHERE MaTuan = @MaTuan;
+
+    IF @TenTuan IS NULL
+        THROW 50040, N'Tuần công tác không tồn tại.', 1;
+
+    DECLARE @KetQua TABLE (
+        MaTuan           int,
+        TenTuan          nvarchar(40),
+        MaDaiDoi         varchar(7),
+        TenDaiDoi        nvarchar(30),
+        MaLCN            varchar(10),
+        TenLCN           nvarchar(30),
+        MaPhong          varchar(5),
+        TenPhong         nvarchar(30),
+        MaHV             varchar(9),
+        HoTen            nvarchar(30),
+        TrangThaiQuanSo  nvarchar(20),
+        SoLoiTrongTuan   int,
+        TongDiemTruTuan  decimal(8,2),
+        NguongDiemCam    decimal(4,2),
+        BiCam            bit,
+        NhanDanhGia      nvarchar(30),
+        LyDoChiTiet      nvarchar(500)
+    );
+
+    DECLARE
+        @cMaDaiDoi  varchar(7),  @cTenDaiDoi nvarchar(30),
+        @cMaLCN     varchar(10), @cTenLCN    nvarchar(30),
+        @cMaPhong   varchar(5),  @cTenPhong  nvarchar(30),
+        @cMaHV      varchar(9),  @cHoTen     nvarchar(30),
+        @cTrangThai nvarchar(20),@cHeSoDD    decimal(4,2),
+        @cNguongCam decimal(4,2);
+
+    DECLARE cur_DanhGiaTranhThu CURSOR LOCAL FAST_FORWARD FOR
+        SELECT
+            dd.MaDaiDoi, dd.TenDaiDoi, l.MaLCN, l.TenLCN,
+            hv.MaPhong, p.TenPhong, hv.MaHV, hv.HoTen, hv.TrangThai,
+            dd.HeSoDiemCapTieuDoan, dd.NguongDiemCamTranhThu
+        FROM [dbo].[HocVien] hv
+        INNER JOIN [dbo].[LopChuyenNganh] l ON hv.MaLCN   = l.MaLCN
+        INNER JOIN [dbo].[PhongO] p         ON hv.MaPhong = p.MaPhong
+        INNER JOIN [dbo].[DaiDoi] dd        ON l.MaDaiDoi = dd.MaDaiDoi
+        WHERE (@MaDaiDoi IS NULL OR dd.MaDaiDoi = @MaDaiDoi)
+          AND (@MaLCN    IS NULL OR l.MaLCN     = @MaLCN)
+          AND (
+              @TuKhoa IS NULL
+              OR hv.HoTen   LIKE N'%' + @TuKhoa + N'%'
+              OR hv.MaHV    LIKE '%'  + @TuKhoa + '%'
+              OR l.TenLCN   LIKE N'%' + @TuKhoa + N'%'
+              OR p.TenPhong LIKE N'%' + @TuKhoa + N'%'
+          )
+        ORDER BY dd.MaDaiDoi, l.MaLCN, hv.MaHV;
+
+    OPEN cur_DanhGiaTranhThu;
+    FETCH NEXT FROM cur_DanhGiaTranhThu INTO
+        @cMaDaiDoi, @cTenDaiDoi, @cMaLCN, @cTenLCN,
+        @cMaPhong, @cTenPhong, @cMaHV, @cHoTen, @cTrangThai,
+        @cHeSoDD, @cNguongCam;
+
+    WHILE @@FETCH_STATUS = 0
+    BEGIN
+        DECLARE @SoLoi       int           = 0;
+        DECLARE @DiemDD      decimal(8,2)  = 0.00;
+        DECLARE @DiemTDGoc   decimal(8,2)  = 0.00;
+        DECLARE @TongQuyDoi  decimal(8,2)  = 0.00;
+        DECLARE @CoLoiLon    bit           = 0;
+        DECLARE @LyDoCamDD   nvarchar(200) = NULL;
+        DECLARE @LyDoAnPhat  nvarchar(200) = NULL;
+        DECLARE @LyDoTongHop nvarchar(500) = N'';
+        DECLARE @LaBiCam     bit           = 0;
+
+        SELECT
+            @SoLoi     = COUNT(vp.MaVP),
+            @DiemDD    = ISNULL(SUM(CASE WHEN vp.CapCham = 'DaiDoi'   THEN vp.DiemTruApDung ELSE 0 END), 0.00),
+            @DiemTDGoc = ISNULL(SUM(CASE WHEN vp.CapCham = 'TieuDoan' THEN vp.DiemTruApDung ELSE 0 END), 0.00),
+            @CoLoiLon  = ISNULL(MAX(CAST(dm.LaLoiLon AS INT)), 0)
+        FROM [dbo].[ViPhamCaNhan] vp
+        INNER JOIN [dbo].[DanhMucLoi] dm ON vp.MaLoi = dm.MaLoi
+        WHERE vp.MaHV = @cMaHV AND vp.MaTuan = @MaTuan;
+
+        SET @TongQuyDoi = CAST(@DiemDD + @DiemTDGoc * @cHeSoDD AS decimal(8,2));
+
+        IF @LoaiTuan = 'CamTranhThu'
+        BEGIN
+            SET @LaBiCam = 1;
+            SET @LyDoTongHop = @LyDoTongHop + N'; Cấm toàn Tiểu đoàn (' + ISNULL(@GhiChuTuan, N'Theo lịch tuần') + N')';
+        END;
+
+        SELECT @LyDoCamDD = LyDo
+        FROM [dbo].[CamTranhThuDaiDoi]
+        WHERE MaDaiDoi = @cMaDaiDoi AND MaTuan = @MaTuan;
+
+        IF @LyDoCamDD IS NOT NULL
+        BEGIN
+            SET @LaBiCam = 1;
+            SET @LyDoTongHop = @LyDoTongHop + N'; Đại đội cấm riêng (' + @LyDoCamDD + N')';
+        END;
+
+        SELECT TOP 1 @LyDoAnPhat = ISNULL(LyDo, N'Theo quyết định kỷ luật')
+        FROM [dbo].[AnPhatCam]
+        WHERE MaHV = @cMaHV
+          AND @MaTuan >= TuTuan
+          AND @MaTuan < (TuTuan + SoTuanCam)
+        ORDER BY MaAnPhat DESC;
+
+        IF @LyDoAnPhat IS NOT NULL
+        BEGIN
+            SET @LaBiCam = 1;
+            SET @LyDoTongHop = @LyDoTongHop + N'; Đang chịu án phạt cấm (' + @LyDoAnPhat + N')';
+        END;
+
+        IF @CoLoiLon = 1
+        BEGIN
+            SET @LaBiCam = 1;
+            SET @LyDoTongHop = @LyDoTongHop + N'; Phát sinh lỗi vi phạm lớn trong tuần';
+        END;
+
+        IF @TongQuyDoi > @cNguongCam
+        BEGIN
+            SET @LaBiCam = 1;
+            SET @LyDoTongHop = @LyDoTongHop + N'; Vượt ngưỡng điểm tuần ('
+                             + CAST(@TongQuyDoi AS nvarchar(10)) + N'/' + CAST(@cNguongCam AS nvarchar(10)) + N')';
+        END;
+
+        IF @BiCam IS NULL OR @LaBiCam = @BiCam
+        BEGIN
+            INSERT INTO @KetQua
+            VALUES (
+                @MaTuan, @TenTuan, @cMaDaiDoi, @cTenDaiDoi, @cMaLCN, @cTenLCN,
+                @cMaPhong, @cTenPhong, @cMaHV, @cHoTen, @cTrangThai,
+                @SoLoi, @TongQuyDoi, @cNguongCam, @LaBiCam,
+                CASE WHEN @LaBiCam = 1 THEN N'Đỏ - Bị cấm' ELSE N'Xanh - Đủ điều kiện' END,
+                CASE WHEN @LaBiCam = 1 THEN STUFF(@LyDoTongHop, 1, 2, N'') ELSE N'Đủ điều kiện tranh thủ' END
+            );
+        END;
+
+        FETCH NEXT FROM cur_DanhGiaTranhThu INTO
+            @cMaDaiDoi, @cTenDaiDoi, @cMaLCN, @cTenLCN,
+            @cMaPhong, @cTenPhong, @cMaHV, @cHoTen, @cTrangThai,
+            @cHeSoDD, @cNguongCam;
+    END;
+
+    CLOSE cur_DanhGiaTranhThu;
+    DEALLOCATE cur_DanhGiaTranhThu;
+
+    SELECT *
+    FROM @KetQua
+    ORDER BY BiCam DESC, TongDiemTruTuan DESC, MaLCN, MaHV;
+END;
+GO
+
+-- -------------------------------------------------------------------------
+-- 19. sp_CanhBaoViPhamTuan (CURSOR 2 — bổ sung @MucCanhBao, @TuMucCanhBao & @TuKhoa)
+-- -------------------------------------------------------------------------
+CREATE OR ALTER PROCEDURE [dbo].[sp_CanhBaoViPhamTuan]
+    @MaTuan        int,
+    @MaDaiDoi      varchar(7)    = NULL,
+    @MaLCN         varchar(10)   = NULL,
+    @MucCanhBao    tinyint       = NULL, -- Lọc đúng 1 mức: 4 (Đỏ) | 3 (Cam) | 2 (Vàng) | 1 (Xanh)
+    @TuMucCanhBao  tinyint       = NULL, -- Lọc từ mức trở lên (ví dụ 3 = Đỏ + Cam 'Nguy cơ cao / Bị cấm')
+    @TuKhoa        nvarchar(100) = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    SET @TuKhoa = NULLIF(LTRIM(RTRIM(@TuKhoa)), N'');
+
+    DECLARE @TenTuan nvarchar(40), @LoaiTuan varchar(15);
+    SELECT @TenTuan = TenTuan, @LoaiTuan = LoaiTuan
+    FROM [dbo].[LichTuan]
+    WHERE MaTuan = @MaTuan;
+
+    IF @TenTuan IS NULL
+        THROW 50040, N'Tuần công tác không tồn tại.', 1;
+
+    DECLARE @BangCanhBao TABLE (
+        MaTuan           int,
+        TenTuan          nvarchar(40),
+        MaDaiDoi         varchar(7),
+        TenDaiDoi        nvarchar(30),
+        MaLCN            varchar(10),
+        TenLCN           nvarchar(30),
+        MaHV             varchar(9),
+        HoTen            nvarchar(30),
+        SoLoiTrongTuan   int,
+        TongDiemTruTuan  decimal(8,2),
+        NguongDiemCam    decimal(4,2),
+        TyLeSoVoiNguong  decimal(6,2),
+        MucCanhBao       tinyint,
+        NhanCanhBao      nvarchar(30),
+        ChiTietCanhBao   nvarchar(400)
+    );
+
+    DECLARE
+        @cMaDaiDoi  varchar(7),  @cTenDaiDoi nvarchar(30),
+        @cMaLCN     varchar(10), @cTenLCN    nvarchar(30),
+        @cMaHV      varchar(9),  @cHoTen     nvarchar(30),
+        @cHeSoDD    decimal(4,2),@cNguongCam decimal(4,2);
+
+    DECLARE cur_CanhBaoViPham CURSOR LOCAL FAST_FORWARD FOR
+        SELECT
+            dd.MaDaiDoi, dd.TenDaiDoi, l.MaLCN, l.TenLCN,
+            hv.MaHV, hv.HoTen, dd.HeSoDiemCapTieuDoan, dd.NguongDiemCamTranhThu
+        FROM [dbo].[HocVien] hv
+        INNER JOIN [dbo].[LopChuyenNganh] l ON hv.MaLCN   = l.MaLCN
+        INNER JOIN [dbo].[DaiDoi] dd        ON l.MaDaiDoi = dd.MaDaiDoi
+        WHERE (@MaDaiDoi IS NULL OR dd.MaDaiDoi = @MaDaiDoi)
+          AND (@MaLCN    IS NULL OR l.MaLCN     = @MaLCN)
+          AND (
+              @TuKhoa IS NULL
+              OR hv.HoTen     LIKE N'%' + @TuKhoa + N'%'
+              OR hv.MaHV      LIKE '%'  + @TuKhoa + '%'
+              OR l.TenLCN     LIKE N'%' + @TuKhoa + N'%'
+              OR dd.TenDaiDoi LIKE N'%' + @TuKhoa + N'%'
+          )
+        ORDER BY dd.MaDaiDoi, l.MaLCN, hv.MaHV;
+
+    OPEN cur_CanhBaoViPham;
+    FETCH NEXT FROM cur_CanhBaoViPham INTO
+        @cMaDaiDoi, @cTenDaiDoi, @cMaLCN, @cTenLCN,
+        @cMaHV, @cHoTen, @cHeSoDD, @cNguongCam;
+
+    WHILE @@FETCH_STATUS = 0
+    BEGIN
+        DECLARE @SoLoi       int          = 0;
+        DECLARE @DiemDD      decimal(8,2) = 0.00;
+        DECLARE @DiemTDGoc   decimal(8,2) = 0.00;
+        DECLARE @TongQuyDoi  decimal(8,2) = 0.00;
+        DECLARE @CoLoiLon    bit          = 0;
+        DECLARE @CoAnPhat    bit          = 0;
+        DECLARE @BiCamDD     bit          = 0;
+        DECLARE @TyLe        decimal(6,2) = 0.00;
+        DECLARE @Muc         tinyint      = 1;
+        DECLARE @Nhan        nvarchar(30) = N'Mức 1 - Xanh (Tốt)';
+        DECLARE @ChiTiet     nvarchar(400)= N'Không phát sinh vi phạm trong tuần';
+
+        SELECT
+            @SoLoi     = COUNT(vp.MaVP),
+            @DiemDD    = ISNULL(SUM(CASE WHEN vp.CapCham = 'DaiDoi'   THEN vp.DiemTruApDung ELSE 0 END), 0.00),
+            @DiemTDGoc = ISNULL(SUM(CASE WHEN vp.CapCham = 'TieuDoan' THEN vp.DiemTruApDung ELSE 0 END), 0.00),
+            @CoLoiLon  = ISNULL(MAX(CAST(dm.LaLoiLon AS INT)), 0)
+        FROM [dbo].[ViPhamCaNhan] vp
+        INNER JOIN [dbo].[DanhMucLoi] dm ON vp.MaLoi = dm.MaLoi
+        WHERE vp.MaHV = @cMaHV AND vp.MaTuan = @MaTuan;
+
+        SET @TongQuyDoi = CAST(@DiemDD + @DiemTDGoc * @cHeSoDD AS decimal(8,2));
+        SET @TyLe       = CAST((@TongQuyDoi * 100.0) / @cNguongCam AS decimal(6,2));
+
+        IF EXISTS (SELECT 1 FROM [dbo].[AnPhatCam] WHERE MaHV = @cMaHV AND @MaTuan >= TuTuan AND @MaTuan < (TuTuan + SoTuanCam))
+            SET @CoAnPhat = 1;
+
+        IF EXISTS (SELECT 1 FROM [dbo].[CamTranhThuDaiDoi] WHERE MaDaiDoi = @cMaDaiDoi AND MaTuan = @MaTuan)
+            SET @BiCamDD = 1;
+
+        IF @LoaiTuan = 'CamTranhThu' OR @BiCamDD = 1 OR @CoAnPhat = 1 OR @CoLoiLon = 1 OR @TongQuyDoi > @cNguongCam
+        BEGIN
+            SET @Muc  = 4;
+            SET @Nhan = N'Mức 4 - Đỏ (Bị cấm)';
+            SET @ChiTiet = CASE
+                WHEN @CoLoiLon = 1             THEN N'Phát sinh lỗi lớn trong tuần (' + CAST(@TongQuyDoi AS nvarchar(10)) + N'đ)'
+                WHEN @TongQuyDoi > @cNguongCam THEN N'Vượt ngưỡng điểm cấm (' + CAST(@TongQuyDoi AS nvarchar(10)) + N'/' + CAST(@cNguongCam AS nvarchar(10)) + N'đ)'
+                WHEN @CoAnPhat = 1             THEN N'Đang trong thời gian chịu án phạt cấm tranh thủ'
+                WHEN @BiCamDD = 1              THEN N'Đại đội đang áp dụng lệnh cấm riêng tuần này'
+                ELSE N'Tuần cấm tranh thủ toàn Tiểu đoàn'
+            END;
+        END
+        ELSE IF @TyLe >= 70.00
+        BEGIN
+            SET @Muc     = 3;
+            SET @Nhan    = N'Mức 3 - Cam (Nguy cơ cao)';
+            SET @ChiTiet = N'Điểm trừ đạt ' + CAST(@TyLe AS nvarchar(10)) + N'% ngưỡng cấm ('
+                         + CAST(@TongQuyDoi AS nvarchar(10)) + N'/' + CAST(@cNguongCam AS nvarchar(10)) + N'đ), cần chấn chỉnh ngay';
+        END
+        ELSE IF @TongQuyDoi > 0
+        BEGIN
+            SET @Muc     = 2;
+            SET @Nhan    = N'Mức 2 - Vàng (Nhắc nhở)';
+            SET @ChiTiet = N'Có ' + CAST(@SoLoi AS nvarchar(10)) + N' lỗi vi phạm nhẹ (' + CAST(@TongQuyDoi AS nvarchar(10)) + N'đ)';
+        END;
+
+        IF (@MucCanhBao   IS NULL OR @Muc = @MucCanhBao)
+           AND (@TuMucCanhBao IS NULL OR @Muc >= @TuMucCanhBao)
+        BEGIN
+            INSERT INTO @BangCanhBao
+            VALUES (
+                @MaTuan, @TenTuan, @cMaDaiDoi, @cTenDaiDoi, @cMaLCN, @cTenLCN,
+                @cMaHV, @cHoTen, @SoLoi, @TongQuyDoi, @cNguongCam, @TyLe, @Muc, @Nhan, @ChiTiet
+            );
+        END;
+
+        FETCH NEXT FROM cur_CanhBaoViPham INTO
+            @cMaDaiDoi, @cTenDaiDoi, @cMaLCN, @cTenLCN,
+            @cMaHV, @cHoTen, @cHeSoDD, @cNguongCam;
+    END;
+
+    CLOSE cur_CanhBaoViPham;
+    DEALLOCATE cur_CanhBaoViPham;
+
+    SELECT *
+    FROM @BangCanhBao
+    ORDER BY MucCanhBao DESC, TongDiemTruTuan DESC, MaLCN, MaHV;
+END;
+GO
+
+/* =========================================================================
+   CẤP LẠI QUYỀN EXECUTE CHO 05 ROLE (AN TOÀN KHI CHẠY ĐÈ)
+   ========================================================================= */
 GRANT EXECUTE ON [dbo].[sp_Web_LayDanhSachTuan]         TO [Role_HocVien], [Role_TrucBan], [Role_TroLyTieuDoan], [Role_ChiHuyDaiDoi], [Role_ThuTruongTieuDoan];
 GRANT EXECUTE ON [dbo].[sp_Web_LayDanhSachDaiDoi]       TO [Role_HocVien], [Role_TrucBan], [Role_TroLyTieuDoan], [Role_ChiHuyDaiDoi], [Role_ThuTruongTieuDoan];
 GRANT EXECUTE ON [dbo].[sp_Web_LayDanhSachLop]          TO [Role_HocVien], [Role_TrucBan], [Role_TroLyTieuDoan], [Role_ChiHuyDaiDoi], [Role_ThuTruongTieuDoan];
@@ -935,21 +1363,6 @@ GRANT EXECUTE ON [dbo].[sp_Web_LayDanhSachAnPhat]       TO [Role_HocVien], [Role
 GRANT EXECUTE ON [dbo].[sp_Web_LayLichSuCamTranhThu]    TO [Role_HocVien], [Role_TroLyTieuDoan], [Role_ChiHuyDaiDoi], [Role_ThuTruongTieuDoan];
 GRANT EXECUTE ON [dbo].[sp_Web_LayDanhMucLoi]           TO [Role_HocVien], [Role_TrucBan], [Role_TroLyTieuDoan], [Role_ChiHuyDaiDoi], [Role_ThuTruongTieuDoan];
 GRANT EXECUTE ON [dbo].[sp_Web_LayDanhSachTaiKhoan]     TO [Role_ChiHuyDaiDoi], [Role_ThuTruongTieuDoan];
-GO
-
-
-/* =========================================================================
-   KIỂM THỬ NHANH LỚP ĐỌC DỮ LIỆU WEB (CHỈ ĐỌC — KHÔNG THAY ĐỔI DỮ LIỆU)
-   ========================================================================= */
-
-EXEC [dbo].[sp_Web_LayDanhSachTuan]         @NgayHienTai = '2026-11-25';
-EXEC [dbo].[sp_Web_LayDanhSachDaiDoi]       @MaTuan = 2, @VaiTroXem = N'ThuTruongTieuDoan';
-EXEC [dbo].[sp_Web_LayDanhSachPhong]        @MaDaiDoi = 'c160';
-EXEC [dbo].[sp_Web_LayTongHopQuanSo]        @MaDaiDoi = 'c160';
-EXEC [dbo].[sp_Web_LayHoSoTuanHocVien]      @MaHV = '202400016', @MaTuan = 4;
-EXEC [dbo].[sp_Web_LayChiTietViPhamCaNhan]  @MaTuan = 4, @MaDaiDoi = 'c160', @VaiTroXem = N'ChiHuyDaiDoi';
-EXEC [dbo].[sp_Web_LayBangXepHangDaiDoi]    @MaTuan = 4;
-EXEC [dbo].[sp_Web_LayDanhSachCanBoTrucTD];
-EXEC [dbo].[sp_Web_LayDanhMucLoi]           @NhomLoi = 'CaNhan', @BaoGomNVCN00 = 0;
-EXEC [dbo].[sp_Web_LayDanhSachTaiKhoan]     @NguoiXem = 'CB012';
+GRANT EXECUTE ON [dbo].[sp_TongHopDanhGiaTranhThuTuan]  TO [Role_HocVien], [Role_TrucBan], [Role_TroLyTieuDoan], [Role_ChiHuyDaiDoi], [Role_ThuTruongTieuDoan];
+GRANT EXECUTE ON [dbo].[sp_CanhBaoViPhamTuan]           TO [Role_HocVien], [Role_TrucBan], [Role_TroLyTieuDoan], [Role_ChiHuyDaiDoi], [Role_ThuTruongTieuDoan];
 GO

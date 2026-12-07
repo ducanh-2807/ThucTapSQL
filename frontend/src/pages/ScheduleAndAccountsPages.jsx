@@ -28,10 +28,12 @@ export function DutySchedulePage({ user, toast }) {
     (capTruc === "DaiDoi" && user.VaiTroThucTe === "ChiHuyDaiDoi") ||
     (capTruc === "TieuDoan" && user.VaiTroThucTe === "TroLyTieuDoan");
 
+  const companyId = user?.MaDaiDoi || null;
   const [weekStart, setWeekStart] = useState(() =>
     getMondayIso(user.NgayLamViec)
   );
   const [schedules, setSchedules] = useState([]);
+  const [scheduleSearch, setScheduleSearch] = useState("");
   const [candidates, setCandidates] = useState([]);
   const [candidateSearch, setCandidateSearch] = useState("");
   const [loadingCandidates, setLoadingCandidates] = useState(false);
@@ -48,9 +50,10 @@ export function DutySchedulePage({ user, toast }) {
         const list = await api.getDutySchedule(
           {
             cap_truc: capTruc,
-            ma_dai_doi: capTruc === "DaiDoi" ? user.MaDaiDoi : null,
+            ma_dai_doi: capTruc === "DaiDoi" ? companyId : null,
             tu_ngay: weekStart,
             den_ngay: denNgay,
+            tu_khoa: scheduleSearch || null,
           },
           signal
         );
@@ -59,7 +62,7 @@ export function DutySchedulePage({ user, toast }) {
         if (err.name !== "AbortError") setSchedules([]);
       }
     },
-    [weekStart, capTruc, user.MaDaiDoi]
+    [weekStart, capTruc, companyId, scheduleSearch]
   );
 
   useEffect(() => {
@@ -75,7 +78,7 @@ export function DutySchedulePage({ user, toast }) {
     const req =
       capTruc === "DaiDoi"
         ? api.getStudents(
-            { ma_dai_doi: user.MaDaiDoi, tu_khoa: candidateSearch || null },
+            { ma_dai_doi: companyId, tu_khoa: candidateSearch || null },
             controller.signal
           )
         : api.getDutyOfficers(
@@ -93,7 +96,7 @@ export function DutySchedulePage({ user, toast }) {
       });
 
     return () => controller.abort();
-  }, [canEdit, capTruc, user.MaDaiDoi, candidateSearch]);
+  }, [canEdit, capTruc, companyId, candidateSearch]);
 
   const handleAssign = async (ngayTruc, person) => {
     setSaving(true);
@@ -139,6 +142,8 @@ export function DutySchedulePage({ user, toast }) {
       weekStart={weekStart}
       onChangeWeekStart={setWeekStart}
       schedules={schedules}
+      scheduleSearch={scheduleSearch}
+      onScheduleSearchChange={setScheduleSearch}
       candidates={candidates}
       candidateSearch={candidateSearch}
       onCandidateSearchChange={setCandidateSearch}

@@ -119,8 +119,9 @@ export default function PenaltiesPage({ user, weekId, weeks = [], toast }) {
   }, [loadPenalties]);
 
   // Nếu chọn đúng 1 HV, tải danh sách lỗi cá nhân trong tuần để tùy chọn gắn lỗi gốc
+  const singleSelectedHv = selectedHVs.length === 1 ? selectedHVs[0] : null;
   useEffect(() => {
-    if (selectedHVs.length !== 1) {
+    if (!singleSelectedHv) {
       setStudentViolations([]);
       setSelectedMaVp("");
       return;
@@ -130,7 +131,7 @@ export default function PenaltiesPage({ user, weekId, weeks = [], toast }) {
       .getPersonalViolations(
         {
           ma_tuan: tuTuan || weekId,
-          ma_hv: selectedHVs[0],
+          ma_hv: singleSelectedHv,
           chi_lay_loi_goc: true,
         },
         controller.signal
@@ -140,7 +141,7 @@ export default function PenaltiesPage({ user, weekId, weeks = [], toast }) {
         if (err.name !== "AbortError") setStudentViolations([]);
       });
     return () => controller.abort();
-  }, [selectedHVs, tuTuan, weekId]);
+  }, [singleSelectedHv, tuTuan, weekId]);
 
   const selectedTargets = selectedHVs.reduce((acc, id) => {
     const hv = hvCacheRef.current.get(id);
