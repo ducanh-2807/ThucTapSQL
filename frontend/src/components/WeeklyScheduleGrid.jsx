@@ -56,9 +56,11 @@ export default function WeeklyScheduleGrid({
   schedules = [],
   scheduleSearch = "",
   onScheduleSearchChange,
+  scheduleFilterSlot = null,
   candidates = [],
   candidateSearch = "",
   onCandidateSearchChange,
+  candidateFilterSlot = null,
   loadingCandidates = false,
   highlightPersonId = null,
   canEdit = false,
@@ -160,6 +162,7 @@ export default function WeeklyScheduleGrid({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {scheduleFilterSlot}
             {onScheduleSearchChange && (
               <div className="relative w-52">
                 <Search
@@ -310,6 +313,11 @@ export default function WeeklyScheduleGrid({
 
         {activeDate && canEdit ? (
           <>
+            {candidateFilterSlot && (
+              <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                {candidateFilterSlot}
+              </div>
+            )}
             <div className="relative mt-3">
               <Search
                 aria-hidden="true"

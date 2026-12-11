@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, Edit3, Lock, Search, ShieldAlert, Trash2 } from "lucide-react";
 import { api } from "../api/client";
+import { useAuth } from "../context/AuthContext";
 import { useDebouncedValue } from "../hooks/useDebouncedValue";
+import CascadingUnitFilters from "../components/CascadingUnitFilters";
 import ConfirmModal from "../components/ConfirmModal";
 import GlassModal from "../components/GlassModal";
 import MultiSelectList from "../components/MultiSelectList";
 import StatusBadge from "../components/StatusBadge";
+import { MultiWeekFilter } from "../components/WeekFilters";
 
 function formatTimeVi(iso) {
   if (!iso) return "";
@@ -20,17 +23,28 @@ function formatTimeVi(iso) {
 }
 
 /**
- * Màn hình Quản lý Án phạt cấm tranh thủ (100% Server-Side Search/Filter).
- * Giữ nguyên selectedHVs khi tìm kiếm nhiều lần trên SQL Server.
+ * Màn hình Quản lý Án phạt cấm tranh thủ:
+ * - Form thêm mới: TuTuan chỉ lấy từ /api/weeks?chi_lay_tu_tuan_hien_tai=true
+ * - Danh sách án phạt: lọc 1 hoặc nhiều tuần qua MultiWeekFilter (ds_ma_tuan) + khóa DaHetHieuLuc = true
+ * - Án phạt bắt đầu từ tuần trước nhưng vẫn còn hiệu lực sang tuần hiện tại (CoTheSua = true) vẫn Sửa/Xóa bình thường
  */
-export default function PenaltiesPage({ user, weekId, weeks = [], toast }) {
+export default function PenaltiesPage({ user, toast }) {
+  const { weeks, currentWeekId } = useAuth();
   const toastRef = useRef(toast);
   toastRef.current = toast;
   const isClassMonitor = user.VaiTroThucTe === "LopTruong";
-  const scopeDaiDoi = user.MaDaiDoi;
-  const scopeLcn = isClassMonitor ? user.MaLCN : null;
+  const scopeDaiDoi = user.MaDaiDoi || null;
+  const scopeLcn = isClassMonitor ? user.MaLCN || null : null;
+
+  // Tuần hiện tại & tương lai cho form thêm mới án phạt
+  const [futureWeeks, setFutureWeeks] = useState([]);
 
   const [students, setStudents] = useState([]);
+  const [pickerUnit, setPickerUnit] = useState({
+    daiDoiIds: [],
+    lcnIds: [],
+    phongIds: [],
+  });
   const [hvSearch, setHvSearch] = useState("");
   const [loadingHVs, setLoadingHVs] = useState(false);
   const [selectedHVs, setSelectedHVs] = useState([]);
@@ -38,13 +52,23 @@ export default function PenaltiesPage({ user, weekId, weeks = [], toast }) {
 
   const [studentViolations, setStudentViolations] = useState([]);
   const [selectedMaVp, setSelectedMaVp] = useState("");
-  const [tuTuan, setTuTuan] = useState(weekId || "");
+  const [tuTuan, setTuTuan] = useState(currentWeekId || "");
   const [soTuanCam, setSoTuanCam] = useState(1);
   const [lyDo, setLyDo] = useState("");
   const [confirmCreateOpen, setConfirmCreateOpen] = useState(false);
   const [creating, setCreating] = useState(false);
 
+  // Bộ lọc danh sách án phạt (100% SQL Server)
   const [penalties, setPenalties] = useState([]);
+  const [tableUnit, setTableUnit] = useState({
+    daiDoiIds: [],
+    lcnIds: [],
+    phongIds: [],
+  });
+  const [selectedWeekIds, setSelectedWeekIds] = useState(() =>
+    currentWeekId ? [currentWeekId] : []
+  );
+  const weekFilterInitRef = useRef(Boolean(currentWeekId));
   const [penaltySearchInput, setPenaltySearchInput] = useState("");
   const penaltySearch = useDebouncedValue(penaltySearchInput, 280);
   const [chiLayHieuLuc, setChiLayHieuLuc] = useState(false);
@@ -60,8 +84,32 @@ export default function PenaltiesPage({ user, weekId, weeks = [], toast }) {
   const [savingEdit, setSavingEdit] = useState(false);
 
   useEffect(() => {
-    if (weekId) setTuTuan(weekId);
-  }, [weekId]);
+    if (!weekFilterInitRef.current && currentWeekId) {
+      weekFilterInitRef.current = true;
+      setSelectedWeekIds([currentWeekId]);
+    }
+  }, [currentWeekId]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    api
+      .getWeeks({ chi_lay_tu_tuan_hien_tai: true }, controller.signal)
+      .then((list) => {
+        const fw = list || [];
+        setFutureWeeks(fw);
+        setTuTuan((prev) => {
+          if (prev && fw.some((w) => w.MaTuan === Number(prev))) return prev;
+          return currentWeekId || fw[0]?.MaTuan || "";
+        });
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [currentWeekId]);
+
+  const pickerDsLcn = pickerUnit.lcnIds.join(",");
+  const pickerDsPhong = pickerUnit.phongIds.join(",");
+  const tableDsLcn = tableUnit.lcnIds.join(",");
+  const tableDsPhong = tableUnit.phongIds.join(",");
 
   useEffect(() => {
     const controller = new AbortController();
@@ -71,6 +119,8 @@ export default function PenaltiesPage({ user, weekId, weeks = [], toast }) {
         {
           ma_dai_doi: scopeDaiDoi,
           ma_lcn: scopeLcn,
+          ds_ma_lcn: pickerDsLcn || null,
+          ds_ma_phong: pickerDsPhong || null,
           tu_khoa: hvSearch || null,
         },
         controller.signal
@@ -87,16 +137,22 @@ export default function PenaltiesPage({ user, weekId, weeks = [], toast }) {
         if (!controller.signal.aborted) setLoadingHVs(false);
       });
     return () => controller.abort();
-  }, [scopeDaiDoi, scopeLcn, hvSearch]);
+  }, [scopeDaiDoi, scopeLcn, pickerDsLcn, pickerDsPhong, hvSearch]);
+
+  const dsMaTuanKey = selectedWeekIds.join(",");
 
   const loadPenalties = useCallback(
     async (signal) => {
+      if (!weekFilterInitRef.current && !currentWeekId) return;
       try {
         const list = await api.getPenalties(
           {
             ma_dai_doi: scopeDaiDoi,
             ma_lcn: scopeLcn,
-            ma_tuan_hieu_luc: weekId,
+            ds_ma_lcn: tableDsLcn || null,
+            ds_ma_phong: tableDsPhong || null,
+            ma_tuan_hieu_luc: currentWeekId,
+            ds_ma_tuan: dsMaTuanKey || null,
             chi_lay_hieu_luc: chiLayHieuLuc,
             tu_khoa: penaltySearch || null,
           },
@@ -109,7 +165,16 @@ export default function PenaltiesPage({ user, weekId, weeks = [], toast }) {
         if (err.name !== "AbortError") toastRef.current?.error(err.message);
       }
     },
-    [scopeDaiDoi, scopeLcn, weekId, chiLayHieuLuc, penaltySearch]
+    [
+      scopeDaiDoi,
+      scopeLcn,
+      tableDsLcn,
+      tableDsPhong,
+      currentWeekId,
+      dsMaTuanKey,
+      chiLayHieuLuc,
+      penaltySearch,
+    ]
   );
 
   useEffect(() => {
@@ -130,7 +195,7 @@ export default function PenaltiesPage({ user, weekId, weeks = [], toast }) {
     api
       .getPersonalViolations(
         {
-          ma_tuan: tuTuan || weekId,
+          ma_tuan: Number(tuTuan) || currentWeekId,
           ma_hv: singleSelectedHv,
           chi_lay_loi_goc: true,
         },
@@ -141,7 +206,7 @@ export default function PenaltiesPage({ user, weekId, weeks = [], toast }) {
         if (err.name !== "AbortError") setStudentViolations([]);
       });
     return () => controller.abort();
-  }, [singleSelectedHv, tuTuan, weekId]);
+  }, [singleSelectedHv, tuTuan, currentWeekId]);
 
   const selectedTargets = selectedHVs.reduce((acc, id) => {
     const hv = hvCacheRef.current.get(id);
@@ -166,7 +231,7 @@ export default function PenaltiesPage({ user, weekId, weeks = [], toast }) {
         so_tuan_cam: Number(soTuanCam),
         ly_do: lyDo.trim(),
       });
-      toast.success(res.message);
+      toastRef.current?.success(res.message);
       setConfirmCreateOpen(false);
       setSelectedHVs([]);
       setSelectedMaVp("");
@@ -174,7 +239,7 @@ export default function PenaltiesPage({ user, weekId, weeks = [], toast }) {
       setSoTuanCam(1);
       await loadPenalties();
     } catch (err) {
-      toast.error(err.message);
+      toastRef.current?.error(err.message);
     } finally {
       setCreating(false);
     }
@@ -199,11 +264,11 @@ export default function PenaltiesPage({ user, weekId, weeks = [], toast }) {
         so_tuan_cam: Number(editSoTuanCam),
         ly_do: editLyDo.trim(),
       });
-      toast.success(res.ThongBao || "Đã cập nhật án phạt.");
+      toastRef.current?.success(res.ThongBao || "Đã cập nhật án phạt.");
       setEditingPenalty(null);
       await loadPenalties();
     } catch (err) {
-      toast.error(err.message);
+      toastRef.current?.error(err.message);
     } finally {
       setSavingEdit(false);
     }
@@ -212,10 +277,10 @@ export default function PenaltiesPage({ user, weekId, weeks = [], toast }) {
   const handleDeleteSingle = async (ap) => {
     try {
       const res = await api.deletePenalty(ap.MaAnPhat);
-      toast.success(res.ThongBao || "Đã xóa án phạt.");
+      toastRef.current?.success(res.ThongBao || "Đã xóa án phạt.");
       await loadPenalties();
     } catch (err) {
-      toast.error(err.message);
+      toastRef.current?.error(err.message);
     }
   };
 
@@ -223,12 +288,12 @@ export default function PenaltiesPage({ user, weekId, weeks = [], toast }) {
     setDeleting(true);
     try {
       const res = await api.batchDeletePenalties(selectedDeleteIds);
-      toast.success(res.message);
+      toastRef.current?.success(res.message);
       setSelectedDeleteIds([]);
       setConfirmDeleteOpen(false);
       await loadPenalties();
     } catch (err) {
-      toast.error(err.message);
+      toastRef.current?.error(err.message);
     } finally {
       setDeleting(false);
     }
@@ -245,6 +310,17 @@ export default function PenaltiesPage({ user, weekId, weeks = [], toast }) {
     }
     return acc;
   }, []);
+
+  // Options tuần cho Modal Sửa (bao gồm tuần bắt đầu cũ nếu án phạt đang hiệu lực từ tuần trước + các tuần hiện tại/tương lai)
+  const editWeekOptions = (() => {
+    if (!editingPenalty) return futureWeeks;
+    const existsInFuture = futureWeeks.some(
+      (w) => w.MaTuan === editingPenalty.TuTuan
+    );
+    if (existsInFuture) return futureWeeks;
+    const orig = weeks.find((w) => w.MaTuan === editingPenalty.TuTuan);
+    return orig ? [orig, ...futureWeeks] : futureWeeks;
+  })();
 
   return (
     <div className="space-y-5">
@@ -263,6 +339,20 @@ export default function PenaltiesPage({ user, weekId, weeks = [], toast }) {
           searchValue={hvSearch}
           onSearchChange={setHvSearch}
           loading={loadingHVs}
+          filterControls={
+            <CascadingUnitFilters
+              daiDoiIds={pickerUnit.daiDoiIds}
+              lcnIds={pickerUnit.lcnIds}
+              phongIds={pickerUnit.phongIds}
+              onChangeFilters={setPickerUnit}
+              showCompany={false}
+              hasExtraFilters={Boolean(hvSearch)}
+              onResetAll={() => {
+                setPickerUnit({ daiDoiIds: [], lcnIds: [], phongIds: [] });
+                setHvSearch("");
+              }}
+            />
+          }
           renderItem={(hv) => (
             <div className="flex items-center justify-between gap-2">
               <div>
@@ -290,7 +380,7 @@ export default function PenaltiesPage({ user, weekId, weeks = [], toast }) {
           <p className="mt-1 text-xs text-[var(--text-muted)]">
             {selectedHVs.length >= 2
               ? `Đang chọn ${selectedHVs.length} học viên — chế độ phạt đồng loạt (tự động bỏ gắn lỗi gốc).`
-              : "Chọn học viên bên trái và điền thời hạn áp dụng án phạt."}
+              : "Chọn học viên bên trái và điền thời hạn áp dụng (chỉ chọn tuần hiện tại hoặc sắp tới)."}
           </p>
 
           <form onSubmit={handleSubmitForm} className="mt-4 space-y-3.5">
@@ -300,29 +390,30 @@ export default function PenaltiesPage({ user, weekId, weeks = [], toast }) {
                   Bắt đầu từ tuần
                 </label>
                 <select
-                  required
                   value={tuTuan}
-                  onChange={(e) => setTuTuan(Number(e.target.value))}
+                  onChange={(e) => setTuTuan(e.target.value)}
+                  required
                   className="glass-input"
                 >
-                  {weeks.map((w) => (
+                  {futureWeeks.map((w) => (
                     <option key={w.MaTuan} value={w.MaTuan}>
                       {w.TenTuan}
+                      {w.LaTuanHienTai ? " (Hiện tại)" : ""}
                     </option>
                   ))}
                 </select>
               </div>
               <div>
                 <label className="mb-1 block text-xs font-semibold text-[var(--text-secondary)]">
-                  Số tuần cấm
+                  Số tuần cấm (&ge; 1)
                 </label>
                 <input
                   type="number"
                   min={1}
-                  max={52}
+                  max={20}
                   required
                   value={soTuanCam}
-                  onChange={(e) => setSoTuanCam(Number(e.target.value))}
+                  onChange={(e) => setSoTuanCam(e.target.value)}
                   className="glass-input tabular-nums"
                 />
               </div>
@@ -331,20 +422,17 @@ export default function PenaltiesPage({ user, weekId, weeks = [], toast }) {
             {selectedHVs.length === 1 && (
               <div>
                 <label className="mb-1 block text-xs font-semibold text-[var(--text-secondary)]">
-                  Gắn lỗi gốc (tùy chọn — có thể bỏ trống)
+                  Gắn lỗi vi phạm gốc trong tuần (tùy chọn)
                 </label>
                 <select
                   value={selectedMaVp}
                   onChange={(e) => setSelectedMaVp(e.target.value)}
                   className="glass-input"
                 >
-                  <option value="">
-                    Án phạt độc lập (không gắn lỗi cá nhân)
-                  </option>
+                  <option value="">Án phạt độc lập (không gắn lỗi cá nhân)</option>
                   {studentViolations.map((vp) => (
                     <option key={vp.MaVP} value={vp.MaVP}>
-                      {vp.TenLoi} • {formatTimeVi(vp.ThoiGianViPham)} (-
-                      {vp.DiemTruQuyDoi}đ)
+                      {vp.TenLoi} ({formatTimeVi(vp.ThoiGianViPham)})
                     </option>
                   ))}
                 </select>
@@ -361,27 +449,25 @@ export default function PenaltiesPage({ user, weekId, weeks = [], toast }) {
                 maxLength={200}
                 value={lyDo}
                 onChange={(e) => setLyDo(e.target.value)}
-                placeholder="Nhập rõ lý do kỷ luật cấm tranh thủ..."
-                className="glass-input min-h-[84px]"
+                placeholder="Ghi rõ lý do kỷ luật hoặc lỗi vi phạm nghiêm trọng..."
+                className="glass-input resize-none"
               />
             </div>
 
             <button
               type="submit"
               disabled={creating || selectedHVs.length === 0 || !lyDo.trim()}
-              className="btn-primary w-full"
+              className="btn-danger w-full"
             >
               {creating
-                ? "Đang lưu án phạt..."
-                : selectedHVs.length >= 2
-                  ? `Áp dụng án phạt đồng loạt (${selectedHVs.length} HV)`
-                  : "Ban hành án phạt"}
+                ? "Đang áp dụng án phạt..."
+                : `Áp dụng án phạt (${selectedHVs.length} học viên)`}
             </button>
           </form>
         </section>
       </div>
 
-      {/* Bảng danh sách án phạt (Server-side search & hiệu lực filter) */}
+      {/* Bảng danh sách án phạt */}
       <section className="lg-content-card p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -389,11 +475,32 @@ export default function PenaltiesPage({ user, weekId, weeks = [], toast }) {
               Danh sách án phạt ({penalties.length})
             </h3>
             <p className="text-xs text-[var(--text-muted)]">
-              Lớp trưởng chỉ sửa/xóa được án phạt do chính mình nhập; Chỉ huy Đại đội quản lý toàn Đại đội.
+              Án phạt hết hiệu lực ở tuần đã qua tự động khóa; án phạt còn hiệu lực sang tuần hiện tại vẫn sửa/xóa theo thẩm quyền.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <div className="relative w-56">
+            <MultiWeekFilter
+              weeks={weeks}
+              selectedWeekIds={selectedWeekIds}
+              currentWeekId={currentWeekId}
+              onChange={setSelectedWeekIds}
+            />
+            <CascadingUnitFilters
+              daiDoiIds={tableUnit.daiDoiIds}
+              lcnIds={tableUnit.lcnIds}
+              phongIds={tableUnit.phongIds}
+              onChangeFilters={setTableUnit}
+              showCompany={false}
+              hasExtraFilters={Boolean(penaltySearchInput) || chiLayHieuLuc}
+              onResetAll={() => {
+                setTableUnit({ daiDoiIds: [], lcnIds: [], phongIds: [] });
+                setPenaltySearchInput("");
+                setChiLayHieuLuc(false);
+                if (currentWeekId) setSelectedWeekIds([currentWeekId]);
+              }}
+            />
+
+            <div className="relative w-52">
               <Search
                 aria-hidden="true"
                 className="pointer-events-none absolute top-1/2 left-[14px] h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]"
@@ -412,7 +519,7 @@ export default function PenaltiesPage({ user, weekId, weeks = [], toast }) {
               onClick={() => setChiLayHieuLuc((prev) => !prev)}
               className={chiLayHieuLuc ? "btn-primary text-xs" : "btn-glass text-xs"}
             >
-              {chiLayHieuLuc ? "Đang hiệu lực tuần này" : "Tất cả án phạt"}
+              {chiLayHieuLuc ? "Đang hiệu lực hiện tại" : "Lọc hiệu lực hiện tại"}
             </button>
 
             {!isClassMonitor && (
@@ -449,8 +556,9 @@ export default function PenaltiesPage({ user, weekId, weeks = [], toast }) {
               </thead>
               <tbody className="divide-y divide-black/[0.06]">
                 {penalties.map((ap) => {
-                  const canEdit = Boolean(ap.CoTheSua);
-                  const canDel = Boolean(ap.CoTheXoa);
+                  const expired = Boolean(ap.DaHetHieuLuc);
+                  const canEdit = !expired && Boolean(ap.CoTheSua);
+                  const canDel = !expired && Boolean(ap.CoTheXoa);
                   const checked = selectedDeleteIds.includes(ap.MaAnPhat);
 
                   return (
@@ -468,6 +576,13 @@ export default function PenaltiesPage({ user, weekId, weeks = [], toast }) {
                                   : [...prev, ap.MaAnPhat]
                               );
                             }}
+                            title={
+                              expired
+                                ? "Án phạt đã hết hiệu lực ở tuần đã qua"
+                                : canDel
+                                  ? "Chọn để xóa"
+                                  : "Không đủ quyền xóa"
+                            }
                             className={`flex h-5 w-5 items-center justify-center rounded-md border ${
                               !canDel
                                 ? "cursor-not-allowed border-black/10 bg-black/5 text-[var(--text-muted)]"
@@ -485,14 +600,15 @@ export default function PenaltiesPage({ user, weekId, weeks = [], toast }) {
                         </td>
                       )}
                       <td className="py-2.5 pr-3">
-                        <div className="font-semibold text-[var(--text-primary)]">
+                        <span className="font-semibold text-[var(--text-primary)]">
                           {ap.HoTen}
-                          <span className="ml-1 text-[var(--text-muted)] tabular-nums">
-                            • {ap.MaHV}
-                          </span>
-                        </div>
+                        </span>
+                        <span className="ml-1 text-[var(--text-muted)] tabular-nums">
+                          • {ap.MaHV}
+                        </span>
                         <div className="text-[11px] text-[var(--text-muted)]">
                           {ap.TenLCN}
+                          {ap.TenPhong ? ` • ${ap.TenPhong}` : ""}
                         </div>
                       </td>
                       <td className="py-2.5 pr-3">
@@ -507,12 +623,27 @@ export default function PenaltiesPage({ user, weekId, weeks = [], toast }) {
                         {ap.TenTuTuan} → {ap.TenDenTuan} ({ap.SoTuanCam} tuần)
                       </td>
                       <td className="py-2.5 pr-3 text-[var(--text-secondary)]">
-                        {ap.TenNguoiNhap}
+                        <div>{ap.TenNguoiNhap}</div>
+                        <div className="text-[11px] text-[var(--text-muted)]">
+                          {ap.CapNguoiNhap}
+                        </div>
                       </td>
                       <td className="py-2.5 pr-3">
                         <StatusBadge
-                          variant={ap.DangHieuLuc ? "red" : "green"}
-                          label={ap.DangHieuLuc ? "Đang hiệu lực" : "Ngoài tuần"}
+                          variant={
+                            expired
+                              ? "yellow"
+                              : ap.DangHieuLuc
+                                ? "red"
+                                : "green"
+                          }
+                          label={
+                            expired
+                              ? "Hết hiệu lực"
+                              : ap.DangHieuLuc
+                                ? "Đang hiệu lực"
+                                : "Chờ hiệu lực"
+                          }
                         />
                       </td>
                       <td className="py-2.5 text-right">
@@ -520,24 +651,46 @@ export default function PenaltiesPage({ user, weekId, weeks = [], toast }) {
                           <button
                             type="button"
                             disabled={!canEdit}
+                            title={
+                              expired
+                                ? "Án phạt đã hết hiệu lực — chỉ xem"
+                                : canEdit
+                                  ? "Chỉnh sửa án phạt"
+                                  : "Không đủ quyền sửa"
+                            }
                             onClick={() => {
                               setEditingPenalty(ap);
-                              setEditTuTuan(ap.TuTuan);
+                              setEditTuTuan(String(ap.TuTuan));
                               setEditSoTuanCam(ap.SoTuanCam);
                               setEditLyDo(ap.LyDo);
                             }}
                             className="btn-glass min-h-[30px] px-2.5 text-[11px]"
                           >
-                            <Edit3 className="h-3 w-3" />
+                            {!canEdit ? (
+                              <Lock className="h-3 w-3" />
+                            ) : (
+                              <Edit3 className="h-3 w-3" />
+                            )}
                             <span>Sửa</span>
                           </button>
                           <button
                             type="button"
                             disabled={!canDel}
+                            title={
+                              expired
+                                ? "Án phạt đã hết hiệu lực — chỉ xem"
+                                : canDel
+                                  ? "Xóa án phạt"
+                                  : "Không đủ quyền xóa"
+                            }
                             onClick={() => handleDeleteSingle(ap)}
                             className="btn-glass min-h-[30px] px-2.5 text-[11px] text-[#A82020]"
                           >
-                            <Trash2 className="h-3 w-3" />
+                            {!canDel ? (
+                              <Lock className="h-3 w-3" />
+                            ) : (
+                              <Trash2 className="h-3 w-3" />
+                            )}
                             <span>Xóa</span>
                           </button>
                         </div>
@@ -556,9 +709,11 @@ export default function PenaltiesPage({ user, weekId, weeks = [], toast }) {
         onClose={() => !creating && setConfirmCreateOpen(false)}
         onConfirm={submitCreate}
         loading={creating}
-        title="Xác nhận nhập án phạt đồng loạt"
-        description={`Áp dụng ${soTuanCam} tuần cấm tranh thủ từ tuần đã chọn. Lý do: ${lyDo}`}
+        tone="danger"
+        title="Xác nhận phạt đồng loạt nhiều học viên"
+        description={`Áp dụng ${soTuanCam} tuần cấm tranh thủ cho ${selectedHVs.length} học viên dưới đây (lý do: "${lyDo}").`}
         targets={selectedTargets}
+        confirmLabel="Ban hành án phạt"
       />
 
       <ConfirmModal
@@ -567,9 +722,9 @@ export default function PenaltiesPage({ user, weekId, weeks = [], toast }) {
         onConfirm={handleBatchDelete}
         loading={deleting}
         tone="danger"
-        title="Xác nhận xóa án phạt hàng loạt"
-        description="Các án phạt đã chọn sẽ bị gỡ bỏ khỏi hồ sơ học viên."
+        title="Xác nhận xóa hàng loạt án phạt"
         targets={deleteTargets}
+        confirmLabel="Xóa các án phạt đã chọn"
       />
 
       <GlassModal
@@ -590,10 +745,10 @@ export default function PenaltiesPage({ user, weekId, weeks = [], toast }) {
               </label>
               <select
                 value={editTuTuan}
-                onChange={(e) => setEditTuTuan(Number(e.target.value))}
+                onChange={(e) => setEditTuTuan(e.target.value)}
                 className="glass-input"
               >
-                {weeks.map((w) => (
+                {editWeekOptions.map((w) => (
                   <option key={w.MaTuan} value={w.MaTuan}>
                     {w.TenTuan}
                   </option>
@@ -607,18 +762,17 @@ export default function PenaltiesPage({ user, weekId, weeks = [], toast }) {
               <input
                 type="number"
                 min={1}
-                max={52}
+                max={20}
                 required
                 value={editSoTuanCam}
-                onChange={(e) => setEditSoTuanCam(Number(e.target.value))}
+                onChange={(e) => setEditSoTuanCam(e.target.value)}
                 className="glass-input tabular-nums"
               />
             </div>
           </div>
-
           <div>
             <label className="mb-1 block text-xs font-semibold text-[var(--text-secondary)]">
-              Lý do án phạt
+              Lý do
             </label>
             <textarea
               rows={3}
@@ -626,10 +780,9 @@ export default function PenaltiesPage({ user, weekId, weeks = [], toast }) {
               maxLength={200}
               value={editLyDo}
               onChange={(e) => setEditLyDo(e.target.value)}
-              className="glass-input min-h-[84px]"
+              className="glass-input resize-none"
             />
           </div>
-
           <div className="flex justify-end gap-2 pt-2">
             <button
               type="button"

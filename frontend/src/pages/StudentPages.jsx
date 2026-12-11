@@ -1,9 +1,12 @@
-import { useCallback, useEffect, useState } from "react";
-import { RefreshCw, Search, ShieldAlert, Trophy } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { RefreshCw, RotateCcw, Search, ShieldAlert, Trophy } from "lucide-react";
 import { api } from "../api/client";
+import { useAuth } from "../context/AuthContext";
 import { useDebouncedValue } from "../hooks/useDebouncedValue";
+import CascadingUnitFilters from "../components/CascadingUnitFilters";
 import StatusBadge from "../components/StatusBadge";
 import StudentDetailDrawer from "../components/StudentDetailDrawer";
+import { MultiWeekFilter, SingleWeekSelect } from "../components/WeekFilters";
 
 function formatDateTimeVi(iso) {
   if (!iso) return "";
@@ -18,16 +21,29 @@ function formatDateTimeVi(iso) {
   });
 }
 
-export function StudentHomePage({ user, weekId }) {
+export function StudentHomePage({ user }) {
+  const { weeks, currentWeekId } = useAuth();
+  const [selectedWeekId, setSelectedWeekId] = useState(currentWeekId);
   const [profile, setProfile] = useState(null);
   const [penalties, setPenalties] = useState([]);
   const [violations, setViolations] = useState([]);
 
   useEffect(() => {
-    if (!weekId || !user?.MaHV) return;
+    if (!selectedWeekId && currentWeekId) {
+      setSelectedWeekId(currentWeekId);
+    }
+  }, [selectedWeekId, currentWeekId]);
+
+  const maHv = user?.MaHV || null;
+
+  useEffect(() => {
+    if (!selectedWeekId || !maHv) return;
     const controller = new AbortController();
     api
-      .getWeeklyProfile({ ma_tuan: weekId, ma_hv: user.MaHV }, controller.signal)
+      .getWeeklyProfile(
+        { ma_tuan: selectedWeekId, ma_hv: maHv },
+        controller.signal
+      )
       .then(setProfile)
       .catch((err) => {
         if (err.name !== "AbortError") setProfile(null);
@@ -35,8 +51,8 @@ export function StudentHomePage({ user, weekId }) {
     api
       .getPenalties(
         {
-          ma_hv: user.MaHV,
-          ma_tuan_hieu_luc: weekId,
+          ma_hv: maHv,
+          ma_tuan_hieu_luc: selectedWeekId,
           chi_lay_hieu_luc: true,
         },
         controller.signal
@@ -47,7 +63,7 @@ export function StudentHomePage({ user, weekId }) {
       });
     api
       .getPersonalViolations(
-        { ma_tuan: weekId, ma_hv: user.MaHV },
+        { ma_tuan: selectedWeekId, ma_hv: maHv },
         controller.signal
       )
       .then((list) => setViolations(list || []))
@@ -55,9 +71,12 @@ export function StudentHomePage({ user, weekId }) {
         if (err.name !== "AbortError") setViolations([]);
       });
     return () => controller.abort();
-  }, [weekId, user?.MaHV]);
+  }, [selectedWeekId, maHv]);
 
-  const ratio = Math.min(100, Math.max(0, Number(profile?.TyLeSoVoiNguong || 0)));
+  const ratio = Math.min(
+    100,
+    Math.max(0, Number(profile?.TyLeSoVoiNguong || 0))
+  );
   const rawRatio = Number(profile?.TyLeSoVoiNguong || 0);
   const badgeVariant = profile?.BiCam
     ? "red"
@@ -82,7 +101,7 @@ export function StudentHomePage({ user, weekId }) {
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <p className="text-xs font-semibold tracking-wider text-[var(--text-muted)] uppercase">
-              Trang chủ cá nhân • {profile?.TenTuan || "Tuần hiện tại"}
+              Trang chủ cá nhân • {profile?.TenTuan || "Tuần công tác"}
             </p>
             <h2 className="mt-1 text-2xl font-bold text-[var(--text-primary)]">
               {profile?.HoTen || user.HoTen}{" "}
@@ -98,21 +117,28 @@ export function StudentHomePage({ user, weekId }) {
             </p>
           </div>
 
-          {profile && (
-            <div className="flex flex-col items-end gap-1.5">
-              <StatusBadge
-                variant={badgeVariant}
-                label={
-                  profile.BiCam
-                    ? "Nhãn Đỏ • Bị cấm tranh thủ"
-                    : "Nhãn Xanh • Đủ điều kiện"
-                }
-              />
-              <span className="text-xs text-[var(--text-muted)]">
-                Quân số: <strong>{profile.TrangThai}</strong>
-              </span>
-            </div>
-          )}
+          <div className="flex flex-wrap items-center gap-3">
+            <SingleWeekSelect
+              weeks={weeks}
+              value={selectedWeekId}
+              onChange={setSelectedWeekId}
+            />
+            {profile && (
+              <div className="flex flex-col items-end gap-1.5">
+                <StatusBadge
+                  variant={badgeVariant}
+                  label={
+                    profile.BiCam
+                      ? "Nhãn Đỏ • Bị cấm tranh thủ"
+                      : "Nhãn Xanh • Đủ điều kiện"
+                  }
+                />
+                <span className="text-xs text-[var(--text-muted)]">
+                  Quân số: <strong>{profile.TrangThai}</strong>
+                </span>
+              </div>
+            )}
+          </div>
         </div>
 
         {profile && (
@@ -155,7 +181,7 @@ export function StudentHomePage({ user, weekId }) {
           </div>
           {penalties.length === 0 ? (
             <p className="mt-3 text-sm text-[var(--text-muted)]">
-              Hiện không có án phạt cấm tranh thủ nào đang hiệu lực.
+              Hiện không có án phạt cấm tranh thủ nào đang hiệu lực trong tuần này.
             </p>
           ) : (
             <div className="mt-3 space-y-2">
@@ -217,20 +243,37 @@ export function StudentHomePage({ user, weekId }) {
   );
 }
 
-export function StudentViolationsPage({ user, weekId }) {
-  const [scope, setScope] = useState("week"); // 'week' | 'all'
+export function StudentViolationsPage({ user }) {
+  const { currentWeekId } = useAuth();
+  const [selectedWeekIds, setSelectedWeekIds] = useState(() =>
+    currentWeekId ? [currentWeekId] : []
+  );
+  const initializedRef = useRef(Boolean(currentWeekId));
+  const [capCham, setCapCham] = useState("");
+  const [nhomLoi, setNhomLoi] = useState("");
   const [searchInput, setSearchInput] = useState("");
   const tuKhoa = useDebouncedValue(searchInput, 280);
   const [rows, setRows] = useState([]);
 
   useEffect(() => {
-    if (!user?.MaHV) return;
+    if (!initializedRef.current && currentWeekId) {
+      initializedRef.current = true;
+      setSelectedWeekIds([currentWeekId]);
+    }
+  }, [currentWeekId]);
+
+  const maHv = user?.MaHV || null;
+  const dsMaTuanKey = selectedWeekIds.join(",");
+
+  useEffect(() => {
+    if (!maHv || !initializedRef.current) return;
     const controller = new AbortController();
     api
-      .getPersonalViolations(
+      .getMyViolations(
         {
-          ma_tuan: scope === "week" ? weekId : null,
-          ma_hv: user.MaHV,
+          ds_ma_tuan: dsMaTuanKey || null,
+          cap_cham: capCham || null,
+          nhom_loi: nhomLoi || null,
           tu_khoa: tuKhoa || null,
         },
         controller.signal
@@ -240,7 +283,14 @@ export function StudentViolationsPage({ user, weekId }) {
         if (err.name !== "AbortError") setRows([]);
       });
     return () => controller.abort();
-  }, [user?.MaHV, weekId, scope, tuKhoa]);
+  }, [maHv, dsMaTuanKey, capCham, nhomLoi, tuKhoa]);
+
+  const isDefaultWeeks =
+    currentWeekId &&
+    selectedWeekIds.length === 1 &&
+    selectedWeekIds[0] === currentWeekId;
+  const hasActiveFilters =
+    Boolean(capCham || nhomLoi || searchInput) || !isDefaultWeeks;
 
   return (
     <section className="lg-content-card p-5 sm:p-6">
@@ -250,12 +300,36 @@ export function StudentViolationsPage({ user, weekId }) {
             Chi tiết lỗi cá nhân
           </h2>
           <p className="text-xs text-[var(--text-muted)]">
-            Hiển thị đầy đủ điểm gốc, điểm quy đổi theo hệ số Đại đội và người ghi nhận.
+            Chọn 1 hoặc nhiều tuần (hoặc Tất cả tuần), lọc cấp chấm / nhóm lỗi và tìm kiếm trên SQL Server.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="relative w-56">
+          <MultiWeekFilter
+            selectedWeekIds={selectedWeekIds}
+            currentWeekId={currentWeekId}
+            onChange={setSelectedWeekIds}
+          />
+          <select
+            value={capCham}
+            onChange={(e) => setCapCham(e.target.value)}
+            className="glass-input min-h-[36px] w-auto py-1 text-xs"
+          >
+            <option value="">Tất cả cấp chấm</option>
+            <option value="DaiDoi">Cấp Đại đội</option>
+            <option value="TieuDoan">Cấp Tiểu đoàn</option>
+          </select>
+          <select
+            value={nhomLoi}
+            onChange={(e) => setNhomLoi(e.target.value)}
+            className="glass-input min-h-[36px] w-auto py-1 text-xs"
+          >
+            <option value="">Tất cả nhóm lỗi</option>
+            <option value="ViPham">Kỷ luật &amp; Vi phạm</option>
+            <option value="NoiVuCaNhan">Nội vụ cá nhân</option>
+            <option value="NoiVuTapThe">Nội vụ tập thể</option>
+          </select>
+          <div className="relative w-52">
             <Search
               aria-hidden="true"
               className="pointer-events-none absolute top-1/2 left-[14px] h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]"
@@ -268,24 +342,21 @@ export function StudentViolationsPage({ user, weekId }) {
               className="glass-input glass-input--with-icon min-h-[36px] py-1 text-xs"
             />
           </div>
-          <button
-            type="button"
-            onClick={() => setScope("week")}
-            className={
-              scope === "week" ? "btn-primary text-xs" : "btn-glass text-xs"
-            }
-          >
-            Tuần đang chọn
-          </button>
-          <button
-            type="button"
-            onClick={() => setScope("all")}
-            className={
-              scope === "all" ? "btn-primary text-xs" : "btn-glass text-xs"
-            }
-          >
-            Tất cả các tuần
-          </button>
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedWeekIds(currentWeekId ? [currentWeekId] : []);
+                setCapCham("");
+                setNhomLoi("");
+                setSearchInput("");
+              }}
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-black/10 bg-white/70 px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] transition hover:border-[var(--badge-red-border)] hover:bg-[var(--badge-red-bg)] hover:text-[var(--badge-red-fg)]"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              <span>Xóa tất cả bộ lọc</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -355,23 +426,48 @@ export function StudentViolationsPage({ user, weekId }) {
 }
 
 export function ClassRankingView({
-  weekId,
   maDaiDoi = null,
   canSync = false,
+  asDuty = false,
   toast,
   title = "Thống kê thi đua các Lớp trong Đại đội",
 }) {
+  const { weeks, currentWeekId } = useAuth();
+  const toastRef = useRef(toast);
+  toastRef.current = toast;
+  const [selectedWeekId, setSelectedWeekId] = useState(currentWeekId);
+  const [unitFilters, setUnitFilters] = useState({
+    daiDoiIds: [],
+    lcnIds: [],
+    phongIds: [],
+  });
   const [rows, setRows] = useState([]);
   const [searchInput, setSearchInput] = useState("");
   const tuKhoa = useDebouncedValue(searchInput, 280);
   const [syncing, setSyncing] = useState(false);
 
+  const dsMaDaiDoiKey = unitFilters.daiDoiIds.join(",");
+  const dsMaLcnKey = unitFilters.lcnIds.join(",");
+
+  useEffect(() => {
+    if (!selectedWeekId && currentWeekId) {
+      setSelectedWeekId(currentWeekId);
+    }
+  }, [selectedWeekId, currentWeekId]);
+
   const loadRanking = useCallback(
     async (signal) => {
-      if (!weekId) return;
+      if (!selectedWeekId) return;
       try {
         const list = await api.getClassRanking(
-          { ma_tuan: weekId, ma_dai_doi: maDaiDoi, tu_khoa: tuKhoa || null },
+          {
+            ma_tuan: selectedWeekId,
+            ma_dai_doi: maDaiDoi,
+            ds_ma_dai_doi: dsMaDaiDoiKey || null,
+            ds_ma_lcn: dsMaLcnKey || null,
+            tu_khoa: tuKhoa || null,
+            as_duty: asDuty ? 1 : undefined,
+          },
           undefined,
           signal
         );
@@ -380,7 +476,7 @@ export function ClassRankingView({
         if (err.name !== "AbortError") setRows([]);
       }
     },
-    [weekId, maDaiDoi, tuKhoa]
+    [selectedWeekId, maDaiDoi, dsMaDaiDoiKey, dsMaLcnKey, tuKhoa, asDuty]
   );
 
   useEffect(() => {
@@ -390,14 +486,14 @@ export function ClassRankingView({
   }, [loadRanking]);
 
   const handleSync = async () => {
-    if (!weekId) return;
+    if (!selectedWeekId) return;
     setSyncing(true);
     try {
-      const res = await api.syncStats(weekId);
-      toast?.success(res.message);
+      const res = await api.syncStats(selectedWeekId);
+      toastRef.current?.success(res.message);
       await loadRanking();
     } catch (err) {
-      toast?.error(err.message);
+      toastRef.current?.error(err.message);
     } finally {
       setSyncing(false);
     }
@@ -421,7 +517,29 @@ export function ClassRankingView({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="relative w-56">
+          <SingleWeekSelect
+            weeks={weeks}
+            value={selectedWeekId}
+            onChange={setSelectedWeekId}
+          />
+          <CascadingUnitFilters
+            daiDoiIds={unitFilters.daiDoiIds}
+            lcnIds={unitFilters.lcnIds}
+            phongIds={unitFilters.phongIds}
+            onChangeFilters={setUnitFilters}
+            showRoom={false}
+            asDuty={asDuty}
+            hasExtraFilters={
+              Boolean(searchInput) ||
+              (currentWeekId ? selectedWeekId !== currentWeekId : false)
+            }
+            onResetAll={() => {
+              setUnitFilters({ daiDoiIds: [], lcnIds: [], phongIds: [] });
+              setSearchInput("");
+              if (currentWeekId) setSelectedWeekId(currentWeekId);
+            }}
+          />
+          <div className="relative w-52">
             <Search
               aria-hidden="true"
               className="pointer-events-none absolute top-1/2 left-[14px] h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]"
@@ -438,7 +556,7 @@ export function ClassRankingView({
           {canSync && (
             <button
               type="button"
-              disabled={syncing}
+              disabled={syncing || !selectedWeekId}
               onClick={handleSync}
               className="btn-glass text-xs"
             >
@@ -511,18 +629,42 @@ export function ClassRankingView({
   );
 }
 
-export function ClassViolationsMonitorPage({ user, weekId }) {
+export function ClassViolationsMonitorPage({ user }) {
+  const { weeks, currentWeekId } = useAuth();
+  const [selectedWeekId, setSelectedWeekId] = useState(currentWeekId);
+  const [unitFilters, setUnitFilters] = useState({
+    daiDoiIds: [],
+    lcnIds: [],
+    phongIds: [],
+  });
+  const [biCam, setBiCam] = useState(null);
   const [rows, setRows] = useState([]);
   const [searchInput, setSearchInput] = useState("");
   const tuKhoa = useDebouncedValue(searchInput, 280);
   const [selectedHv, setSelectedHv] = useState(null);
 
+  const dsMaPhongKey = unitFilters.phongIds.join(",");
+
   useEffect(() => {
-    if (!weekId || !user?.MaLCN) return;
+    if (!selectedWeekId && currentWeekId) {
+      setSelectedWeekId(currentWeekId);
+    }
+  }, [selectedWeekId, currentWeekId]);
+
+  const maLcn = user?.MaLCN || null;
+
+  useEffect(() => {
+    if (!selectedWeekId || !maLcn) return;
     const controller = new AbortController();
     api
       .getLeaveEvaluation(
-        { ma_tuan: weekId, ma_lcn: user.MaLCN, tu_khoa: tuKhoa || null },
+        {
+          ma_tuan: selectedWeekId,
+          ma_lcn: maLcn,
+          ds_ma_phong: dsMaPhongKey || null,
+          bi_cam: biCam,
+          tu_khoa: tuKhoa || null,
+        },
         controller.signal
       )
       .then((list) => setRows(list || []))
@@ -530,7 +672,7 @@ export function ClassViolationsMonitorPage({ user, weekId }) {
         if (err.name !== "AbortError") setRows([]);
       });
     return () => controller.abort();
-  }, [weekId, user?.MaLCN, tuKhoa]);
+  }, [selectedWeekId, maLcn, dsMaPhongKey, biCam, tuKhoa]);
 
   return (
     <>
@@ -541,21 +683,59 @@ export function ClassViolationsMonitorPage({ user, weekId }) {
               Vi phạm thành viên lớp ({user?.TenLCN})
             </h2>
             <p className="text-xs text-[var(--text-muted)]">
-              Tìm kiếm trực tiếp trên SQL Server; bấm vào từng học viên để mở ngăn chi tiết lỗi tuần và án phạt.
+              Lọc theo phòng &amp; tìm kiếm trực tiếp trên SQL Server; bấm vào từng học viên để mở ngăn chi tiết lỗi tuần và án phạt.
             </p>
           </div>
-          <div className="relative w-full sm:w-72">
-            <Search
-              aria-hidden="true"
-              className="pointer-events-none absolute top-1/2 left-[14px] h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]"
+          <div className="flex flex-wrap items-center gap-2">
+            <SingleWeekSelect
+              weeks={weeks}
+              value={selectedWeekId}
+              onChange={setSelectedWeekId}
             />
-            <input
-              type="text"
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="Tìm học viên trên SQL..."
-              className="glass-input glass-input--with-icon"
+            <CascadingUnitFilters
+              daiDoiIds={unitFilters.daiDoiIds}
+              lcnIds={unitFilters.lcnIds}
+              phongIds={unitFilters.phongIds}
+              onChangeFilters={setUnitFilters}
+              showCompany={false}
+              showClass={false}
+              showRoom={true}
+              hasExtraFilters={
+                Boolean(searchInput) ||
+                biCam !== null ||
+                (currentWeekId ? selectedWeekId !== currentWeekId : false)
+              }
+              onResetAll={() => {
+                setUnitFilters({ daiDoiIds: [], lcnIds: [], phongIds: [] });
+                setSearchInput("");
+                setBiCam(null);
+                if (currentWeekId) setSelectedWeekId(currentWeekId);
+              }}
             />
+            <select
+              value={biCam === null ? "" : biCam ? "true" : "false"}
+              onChange={(e) =>
+                setBiCam(e.target.value === "" ? null : e.target.value === "true")
+              }
+              className="glass-input min-h-[36px] w-auto py-1 text-xs"
+            >
+              <option value="">Tất cả Nhãn</option>
+              <option value="false">Nhãn Xanh</option>
+              <option value="true">Nhãn Đỏ</option>
+            </select>
+            <div className="relative w-full sm:w-56">
+              <Search
+                aria-hidden="true"
+                className="pointer-events-none absolute top-1/2 left-[14px] h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]"
+              />
+              <input
+                type="text"
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+                placeholder="Tìm học viên trên SQL..."
+                className="glass-input glass-input--with-icon min-h-[36px] py-1 text-xs"
+              />
+            </div>
           </div>
         </div>
 
@@ -580,6 +760,7 @@ export function ClassViolationsMonitorPage({ user, weekId }) {
                     </span>
                   </div>
                   <div className="mt-0.5 text-xs text-[var(--text-muted)]">
+                    {hv.TenPhong ? `${hv.TenPhong} • ` : ""}
                     {hv.SoLoiTrongTuan} lỗi • {hv.TongDiemTruTuan}/
                     {hv.NguongDiemCam} điểm • {hv.LyDoChiTiet}
                   </div>
@@ -596,7 +777,7 @@ export function ClassViolationsMonitorPage({ user, weekId }) {
 
       <StudentDetailDrawer
         maHv={selectedHv}
-        maTuan={weekId}
+        maTuan={selectedWeekId}
         onClose={() => setSelectedHv(null)}
       />
     </>

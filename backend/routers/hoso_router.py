@@ -6,7 +6,12 @@ from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import AliasChoices, BaseModel, Field
 
-from backend.auth import UserSession, get_current_user, resolve_view_role
+from backend.auth import (
+    UserSession,
+    apply_role_ceilings,
+    get_current_user,
+    resolve_view_role,
+)
 from backend.db import exec_batch_transaction, exec_sp_read, exec_sp_write
 
 router = APIRouter(prefix="/api", tags=["Hồ sơ cá nhân, Án phạt & Tài khoản"])
@@ -104,7 +109,7 @@ def get_my_weekly_profile(
     ma_hv: Optional[str] = Query(default=None),
     user: UserSession = Depends(get_current_user),
 ) -> Dict[str, Any]:
-    target_hv = ma_hv or user.MaHV
+    target_hv = user.MaHV if user.VaiTroThucTe == "HocVien" else (ma_hv or user.MaHV)
     if not target_hv:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -126,11 +131,12 @@ def get_my_weekly_profile(
 def get_student_weekly_profile(
     ma_hv: str,
     ma_tuan: int = Query(...),
-    _: UserSession = Depends(get_current_user),
+    user: UserSession = Depends(get_current_user),
 ) -> Dict[str, Any]:
+    target_hv = user.MaHV if user.VaiTroThucTe == "HocVien" else ma_hv
     rows = exec_sp_read(
         "sp_Web_LayHoSoTuanHocVien",
-        {"MaHV": ma_hv, "MaTuan": ma_tuan},
+        {"MaHV": target_hv, "MaTuan": ma_tuan},
     )
     if not rows:
         raise HTTPException(
@@ -143,10 +149,14 @@ def get_student_weekly_profile(
 @router.get("/profile/violations")
 def get_my_personal_violations(
     ma_tuan: Optional[int] = Query(default=None),
+    ds_ma_tuan: Optional[str] = Query(default=None),
     ma_hv: Optional[str] = Query(default=None),
     ma_dai_doi: Optional[str] = Query(default=None),
+    ds_ma_dai_doi: Optional[str] = Query(default=None),
     ma_lcn: Optional[str] = Query(default=None),
+    ds_ma_lcn: Optional[str] = Query(default=None),
     ma_phong: Optional[str] = Query(default=None),
+    ds_ma_phong: Optional[str] = Query(default=None),
     cap_cham: Optional[str] = Query(default=None),
     nhom_loi: Optional[str] = Query(default=None),
     nguoi_ghi_nhan: Optional[str] = Query(default=None),
@@ -155,7 +165,19 @@ def get_my_personal_violations(
     tu_khoa: Optional[str] = Query(default=None),
     user: UserSession = Depends(get_current_user),
 ) -> List[Dict[str, Any]]:
-    target_hv = ma_hv or user.MaHV
+    is_student_self = user.VaiTroThucTe in ("HocVien", "LopTruong")
+    scoped = apply_role_ceilings(
+        user,
+        ma_dai_doi=ma_dai_doi,
+        ds_ma_dai_doi=ds_ma_dai_doi,
+        ma_lcn=ma_lcn,
+        ds_ma_lcn=ds_ma_lcn,
+        ma_phong=ma_phong,
+        ds_ma_phong=ds_ma_phong,
+        ma_hv=user.MaHV if is_student_self else (ma_hv or user.MaHV),
+        lock_self_student=is_student_self,
+    )
+    target_hv = scoped["ma_hv"] or user.MaHV
     if not target_hv:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -165,9 +187,13 @@ def get_my_personal_violations(
         "sp_Web_LayChiTietViPhamCaNhan",
         {
             "MaTuan": ma_tuan,
-            "MaDaiDoi": ma_dai_doi,
-            "MaLCN": ma_lcn,
-            "MaPhong": ma_phong,
+            "DsMaTuan": ds_ma_tuan,
+            "MaDaiDoi": scoped["ma_dai_doi"],
+            "DsMaDaiDoi": scoped["ds_ma_dai_doi"],
+            "MaLCN": scoped["ma_lcn"],
+            "DsMaLCN": scoped["ds_ma_lcn"],
+            "MaPhong": scoped["ma_phong"],
+            "DsMaPhong": scoped["ds_ma_phong"],
             "MaHV": target_hv,
             "CapCham": cap_cham,
             "NhomLoi": nhom_loi,
@@ -177,7 +203,7 @@ def get_my_personal_violations(
             "TuKhoa": tu_khoa,
             "NguoiXem": user.actor_id,
             "VaiTroXem": resolve_view_role(user, cap_cham),
-            "NgayHienTai": user.ngay_lam_viec_date,
+            "NgayHienTai": None,
         },
     )
 
@@ -186,9 +212,13 @@ def get_my_personal_violations(
 def get_student_violations(
     ma_hv: str,
     ma_tuan: Optional[int] = Query(default=None),
+    ds_ma_tuan: Optional[str] = Query(default=None),
     ma_dai_doi: Optional[str] = Query(default=None),
+    ds_ma_dai_doi: Optional[str] = Query(default=None),
     ma_lcn: Optional[str] = Query(default=None),
+    ds_ma_lcn: Optional[str] = Query(default=None),
     ma_phong: Optional[str] = Query(default=None),
+    ds_ma_phong: Optional[str] = Query(default=None),
     cap_cham: Optional[str] = Query(default=None),
     nhom_loi: Optional[str] = Query(default=None),
     nguoi_ghi_nhan: Optional[str] = Query(default=None),
@@ -197,14 +227,30 @@ def get_student_violations(
     tu_khoa: Optional[str] = Query(default=None),
     user: UserSession = Depends(get_current_user),
 ) -> List[Dict[str, Any]]:
+    scoped = apply_role_ceilings(
+        user,
+        ma_dai_doi=ma_dai_doi,
+        ds_ma_dai_doi=ds_ma_dai_doi,
+        ma_lcn=ma_lcn,
+        ds_ma_lcn=ds_ma_lcn,
+        ma_phong=ma_phong,
+        ds_ma_phong=ds_ma_phong,
+        ma_hv=ma_hv,
+        cap_cham=cap_cham,
+        lock_self_student=(user.VaiTroThucTe == "HocVien" and not user.CapTrucBanHomNay),
+    )
     return exec_sp_read(
         "sp_Web_LayChiTietViPhamCaNhan",
         {
             "MaTuan": ma_tuan,
-            "MaDaiDoi": ma_dai_doi,
-            "MaLCN": ma_lcn,
-            "MaPhong": ma_phong,
-            "MaHV": ma_hv,
+            "DsMaTuan": ds_ma_tuan,
+            "MaDaiDoi": scoped["ma_dai_doi"],
+            "DsMaDaiDoi": scoped["ds_ma_dai_doi"],
+            "MaLCN": scoped["ma_lcn"],
+            "DsMaLCN": scoped["ds_ma_lcn"],
+            "MaPhong": scoped["ma_phong"],
+            "DsMaPhong": scoped["ds_ma_phong"],
+            "MaHV": scoped["ma_hv"],
             "CapCham": cap_cham,
             "NhomLoi": nhom_loi,
             "NguoiGhiNhan": nguoi_ghi_nhan,
@@ -213,7 +259,7 @@ def get_student_violations(
             "TuKhoa": tu_khoa,
             "NguoiXem": user.actor_id,
             "VaiTroXem": resolve_view_role(user, cap_cham),
-            "NgayHienTai": user.ngay_lam_viec_date,
+            "NgayHienTai": None,
         },
     )
 
@@ -221,24 +267,46 @@ def get_student_violations(
 @router.get("/penalties")
 def list_penalties(
     ma_dai_doi: Optional[str] = Query(default=None),
+    ds_ma_dai_doi: Optional[str] = Query(default=None),
     ma_lcn: Optional[str] = Query(default=None),
+    ds_ma_lcn: Optional[str] = Query(default=None),
+    ma_phong: Optional[str] = Query(default=None),
+    ds_ma_phong: Optional[str] = Query(default=None),
     ma_hv: Optional[str] = Query(default=None),
     ma_tuan_hieu_luc: Optional[int] = Query(default=None),
+    ds_ma_tuan: Optional[str] = Query(default=None),
     chi_lay_hieu_luc: bool = Query(default=False),
     tu_khoa: Optional[str] = Query(default=None),
     user: UserSession = Depends(get_current_user),
 ) -> List[Dict[str, Any]]:
+    scoped = apply_role_ceilings(
+        user,
+        ma_dai_doi=ma_dai_doi,
+        ds_ma_dai_doi=ds_ma_dai_doi,
+        ma_lcn=ma_lcn,
+        ds_ma_lcn=ds_ma_lcn,
+        ma_phong=ma_phong,
+        ds_ma_phong=ds_ma_phong,
+        ma_hv=ma_hv,
+        lock_self_student=(user.VaiTroThucTe == "HocVien"),
+    )
     return exec_sp_read(
         "sp_Web_LayDanhSachAnPhat",
         {
-            "MaDaiDoi": ma_dai_doi,
-            "MaLCN": ma_lcn,
-            "MaHV": ma_hv,
+            "MaDaiDoi": scoped["ma_dai_doi"],
+            "DsMaDaiDoi": scoped["ds_ma_dai_doi"],
+            "MaLCN": scoped["ma_lcn"],
+            "DsMaLCN": scoped["ds_ma_lcn"],
+            "MaPhong": scoped["ma_phong"],
+            "DsMaPhong": scoped["ds_ma_phong"],
+            "MaHV": scoped["ma_hv"],
             "MaTuanHieuLuc": ma_tuan_hieu_luc,
+            "DsMaTuan": ds_ma_tuan,
             "ChiLayHieuLuc": 1 if chi_lay_hieu_luc else 0,
             "TuKhoa": tu_khoa,
             "NguoiXem": user.actor_id,
             "VaiTroXem": user.VaiTroThucTe,
+            "NgayHienTai": None,
         },
     )
 
@@ -273,6 +341,7 @@ def create_penalties(
                 "SoTuanCam": payload.so_tuan_cam,
                 "LyDo": payload.ly_do,
                 "NguoiThaoTac": user.actor_id,
+                "NgayHienTai": None,
             },
         )
         for ma_hv in target_ids
@@ -304,6 +373,7 @@ def update_penalty(
             "SoTuanCam": payload.so_tuan_cam,
             "LyDo": payload.ly_do,
             "NguoiThaoTac": user.actor_id,
+            "NgayHienTai": None,
         },
     )
     return rows[0] if rows else {"MaAnPhat": ma_an_phat, "ThongBao": "Đã cập nhật án phạt."}
@@ -325,6 +395,7 @@ def delete_penalty(
             "SoTuanCam": None,
             "LyDo": None,
             "NguoiThaoTac": user.actor_id,
+            "NgayHienTai": None,
         },
     )
     return rows[0] if rows else {"MaAnPhat": ma_an_phat, "ThongBao": "Đã xóa án phạt."}
@@ -348,6 +419,7 @@ def batch_delete_penalties(
                 "SoTuanCam": None,
                 "LyDo": None,
                 "NguoiThaoTac": user.actor_id,
+                "NgayHienTai": None,
             },
         )
         for ma_ap in unique_ids
@@ -362,16 +434,35 @@ def batch_delete_penalties(
 @router.get("/accounts")
 def list_accounts(
     ma_dai_doi: Optional[str] = Query(default=None),
+    ds_ma_dai_doi: Optional[str] = Query(default=None),
+    ma_lcn: Optional[str] = Query(default=None),
+    ds_ma_lcn: Optional[str] = Query(default=None),
+    ma_phong: Optional[str] = Query(default=None),
+    ds_ma_phong: Optional[str] = Query(default=None),
     loai_nguoi_dung: Optional[str] = Query(default=None),
     trang_thai: Optional[bool] = Query(default=None),
     tu_khoa: Optional[str] = Query(default=None),
     user: UserSession = Depends(get_current_user),
 ) -> List[Dict[str, Any]]:
     trang_thai_bit = None if trang_thai is None else (1 if trang_thai else 0)
+    scoped = apply_role_ceilings(
+        user,
+        ma_dai_doi=ma_dai_doi,
+        ds_ma_dai_doi=ds_ma_dai_doi,
+        ma_lcn=ma_lcn,
+        ds_ma_lcn=ds_ma_lcn,
+        ma_phong=ma_phong,
+        ds_ma_phong=ds_ma_phong,
+    )
     return exec_sp_read(
         "sp_Web_LayDanhSachTaiKhoan",
         {
-            "MaDaiDoi": ma_dai_doi,
+            "MaDaiDoi": scoped["ma_dai_doi"],
+            "DsMaDaiDoi": scoped["ds_ma_dai_doi"],
+            "MaLCN": scoped["ma_lcn"],
+            "DsMaLCN": scoped["ds_ma_lcn"],
+            "MaPhong": scoped["ma_phong"],
+            "DsMaPhong": scoped["ds_ma_phong"],
             "LoaiNguoiDung": loai_nguoi_dung,
             "TrangThai": trang_thai_bit,
             "TuKhoa": tu_khoa,

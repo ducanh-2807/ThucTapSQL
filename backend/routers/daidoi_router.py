@@ -5,7 +5,7 @@ from typing import Any, Dict, List, Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import AliasChoices, BaseModel, Field
 
-from backend.auth import UserSession, get_current_user
+from backend.auth import UserSession, apply_role_ceilings, get_current_user
 from backend.db import exec_batch_transaction, exec_sp_read, exec_sp_write
 
 router = APIRouter(prefix="/api/company", tags=["Quân số, Tham số & Cấm Đại đội"])
@@ -216,6 +216,7 @@ def manage_company_ban(
             "HanhDong": payload.hanh_dong,
             "LyDo": payload.ly_do,
             "NguoiThaoTac": user.actor_id,
+            "NgayHienTai": None,
         },
     )
     return rows[0] if rows else {"ThongBao": "Đã cập nhật lệnh cấm Đại đội."}
@@ -241,6 +242,7 @@ def batch_manage_company_bans(
                 "HanhDong": payload.hanh_dong,
                 "LyDo": payload.ly_do,
                 "NguoiThaoTac": user.actor_id,
+                "NgayHienTai": None,
             },
         )
         for dd in dd_ids
@@ -258,16 +260,28 @@ def batch_manage_company_bans(
 @router.get("/bans/history")
 def list_company_ban_history(
     ma_dai_doi: Optional[str] = Query(default=None),
+    ds_ma_dai_doi: Optional[str] = Query(default=None),
     ma_tuan: Optional[int] = Query(default=None),
+    ds_ma_tuan: Optional[str] = Query(default=None),
     tu_khoa: Optional[str] = Query(default=None),
+    as_duty: bool = Query(default=False),
     user: UserSession = Depends(get_current_user),
 ) -> List[Dict[str, Any]]:
+    scoped = apply_role_ceilings(
+        user,
+        ma_dai_doi=ma_dai_doi,
+        ds_ma_dai_doi=ds_ma_dai_doi,
+        as_duty=as_duty,
+    )
     return exec_sp_read(
         "sp_Web_LayLichSuCamTranhThu",
         {
-            "MaDaiDoi": ma_dai_doi,
+            "MaDaiDoi": scoped["ma_dai_doi"],
+            "DsMaDaiDoi": scoped["ds_ma_dai_doi"],
             "MaTuan": ma_tuan,
+            "DsMaTuan": ds_ma_tuan,
             "TuKhoa": tu_khoa,
             "VaiTroXem": user.VaiTroThucTe,
+            "NgayHienTai": None,
         },
     )

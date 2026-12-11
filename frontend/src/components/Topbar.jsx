@@ -1,12 +1,12 @@
 import { useState } from "react";
-import { Calendar, KeyRound, LogOut, Shield } from "lucide-react";
+import { CalendarDays, KeyRound, LogOut, Shield } from "lucide-react";
 import { api } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import GlassModal from "./GlassModal";
 
 export default function Topbar() {
-  const { user, weeks, selectedWeekId, setSelectedWeekId, logout } = useAuth();
+  const { user, systemToday, currentWeek, logout } = useAuth();
   const toast = useToast();
 
   const [pwModalOpen, setPwModalOpen] = useState(false);
@@ -40,6 +40,10 @@ export default function Topbar() {
   };
 
   const unitLabel = [user?.TenDaiDoi, user?.TenLCN].filter(Boolean).join(" • ");
+  const displayDate = systemToday?.NgayHienThi || user?.NgayLamViec || "";
+  const weekName = systemToday?.TenTuanHienTai || currentWeek?.TenTuan || "";
+  const isBattalionBanned =
+    (systemToday?.LoaiTuanHienTai || currentWeek?.LoaiTuan) === "CamTranhThu";
 
   return (
     <>
@@ -49,34 +53,30 @@ export default function Topbar() {
         <div className="lg-surface relative flex flex-wrap items-center justify-between gap-3 overflow-hidden rounded-[24px] px-4 py-3 sm:px-5">
           <div className="wc-hairline" />
 
-          {/* Bên trái: Duy nhất 1 dropdown ngữ cảnh Tuần công tác */}
-          <div className="relative z-[5] flex items-center gap-2.5">
+          {/* Bên trái: Huy hiệu Ngày hiện tại + Tuần công tác hiện tại từ SQL */}
+          <div className="relative z-[5] flex items-center gap-3">
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--accent-soft)] text-[var(--accent)]">
-              <Calendar className="h-4 w-4" />
+              <CalendarDays className="h-4.5 w-4.5" />
             </span>
             <div>
-              <label
-                htmlFor="topbar-week-select"
-                className="block text-[10.5px] font-semibold tracking-wider text-[var(--text-muted)] uppercase"
-              >
-                Tuần công tác
-              </label>
-              <select
-                id="topbar-week-select"
-                value={selectedWeekId ?? ""}
-                onChange={(e) => setSelectedWeekId(Number(e.target.value))}
-                className="cursor-pointer rounded-lg bg-transparent pr-2 text-sm font-semibold text-[var(--text-primary)] outline-none"
-              >
-                {weeks.map((week) => (
-                  <option key={week.MaTuan} value={week.MaTuan}>
-                    {week.TenTuan}
-                    {week.LaTuanHienTai ? " (Hiện tại)" : ""}
-                    {week.LoaiTuan === "CamTranhThu"
-                      ? " • Cấm toàn Tiểu đoàn"
-                      : ""}
-                  </option>
-                ))}
-              </select>
+              <div className="text-[10.5px] font-semibold tracking-wider text-[var(--text-muted)] uppercase">
+                Ngày hệ thống
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-sm font-bold text-[var(--text-primary)] tabular-nums">
+                  {displayDate}
+                </span>
+                {weekName && (
+                  <span className="rounded-full border border-black/10 bg-white/80 px-2.5 py-0.5 text-[11.5px] font-semibold text-[var(--accent)]">
+                    {weekName}
+                  </span>
+                )}
+                {isBattalionBanned && (
+                  <span className="status-badge status-badge--red">
+                    Cấm toàn Tiểu đoàn
+                  </span>
+                )}
+              </div>
             </div>
           </div>
 
@@ -171,15 +171,14 @@ export default function Topbar() {
               value={confirmPw}
               onChange={(e) => setConfirmPw(e.target.value)}
               className="glass-input"
-              placeholder="Xác nhận lại mật khẩu mới"
+              placeholder="Xác nhận mật khẩu mới"
             />
           </div>
-
           <div className="flex justify-end gap-2 pt-2">
             <button
               type="button"
-              className="btn-glass"
               onClick={() => setPwModalOpen(false)}
+              className="btn-glass"
               disabled={submittingPw}
             >
               Hủy
@@ -189,7 +188,7 @@ export default function Topbar() {
               className="btn-primary"
               disabled={submittingPw}
             >
-              {submittingPw ? "Đang cập nhật..." : "Lưu mật khẩu"}
+              {submittingPw ? "Đang lưu..." : "Cập nhật mật khẩu"}
             </button>
           </div>
         </form>

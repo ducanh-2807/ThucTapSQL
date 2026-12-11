@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { KeyRound, Lock, RotateCcw, Unlock } from "lucide-react";
 import { api } from "../api/client";
+import CascadingUnitFilters from "../components/CascadingUnitFilters";
 import ConfirmModal from "../components/ConfirmModal";
 import MultiSelectList from "../components/MultiSelectList";
 import StatusBadge from "../components/StatusBadge";
@@ -33,11 +34,27 @@ export function DutySchedulePage({ user, toast }) {
     getMondayIso(user.NgayLamViec)
   );
   const [schedules, setSchedules] = useState([]);
+  const [scheduleUnit, setScheduleUnit] = useState({
+    daiDoiIds: [],
+    lcnIds: [],
+    phongIds: [],
+  });
   const [scheduleSearch, setScheduleSearch] = useState("");
   const [candidates, setCandidates] = useState([]);
+  const [candidateUnit, setCandidateUnit] = useState({
+    daiDoiIds: [],
+    lcnIds: [],
+    phongIds: [],
+  });
   const [candidateSearch, setCandidateSearch] = useState("");
   const [loadingCandidates, setLoadingCandidates] = useState(false);
   const [saving, setSaving] = useState(false);
+
+  const schedDsDaiDoi = scheduleUnit.daiDoiIds.join(",");
+  const schedDsLcn = scheduleUnit.lcnIds.join(",");
+  const candDsDaiDoi = candidateUnit.daiDoiIds.join(",");
+  const candDsLcn = candidateUnit.lcnIds.join(",");
+  const candDsPhong = candidateUnit.phongIds.join(",");
 
   const loadSchedules = useCallback(
     async (signal) => {
@@ -51,6 +68,8 @@ export function DutySchedulePage({ user, toast }) {
           {
             cap_truc: capTruc,
             ma_dai_doi: capTruc === "DaiDoi" ? companyId : null,
+            ds_ma_dai_doi: capTruc === "TieuDoan" ? schedDsDaiDoi || null : null,
+            ds_ma_lcn: capTruc === "DaiDoi" ? schedDsLcn || null : null,
             tu_ngay: weekStart,
             den_ngay: denNgay,
             tu_khoa: scheduleSearch || null,
@@ -62,7 +81,7 @@ export function DutySchedulePage({ user, toast }) {
         if (err.name !== "AbortError") setSchedules([]);
       }
     },
-    [weekStart, capTruc, companyId, scheduleSearch]
+    [weekStart, capTruc, companyId, schedDsDaiDoi, schedDsLcn, scheduleSearch]
   );
 
   useEffect(() => {
@@ -78,11 +97,19 @@ export function DutySchedulePage({ user, toast }) {
     const req =
       capTruc === "DaiDoi"
         ? api.getStudents(
-            { ma_dai_doi: companyId, tu_khoa: candidateSearch || null },
+            {
+              ma_dai_doi: companyId,
+              ds_ma_lcn: candDsLcn || null,
+              ds_ma_phong: candDsPhong || null,
+              tu_khoa: candidateSearch || null,
+            },
             controller.signal
           )
         : api.getDutyOfficers(
-            { tu_khoa: candidateSearch || null },
+            {
+              ds_ma_dai_doi: candDsDaiDoi || null,
+              tu_khoa: candidateSearch || null,
+            },
             controller.signal
           );
 
@@ -96,7 +123,15 @@ export function DutySchedulePage({ user, toast }) {
       });
 
     return () => controller.abort();
-  }, [canEdit, capTruc, companyId, candidateSearch]);
+  }, [
+    canEdit,
+    capTruc,
+    companyId,
+    candDsDaiDoi,
+    candDsLcn,
+    candDsPhong,
+    candidateSearch,
+  ]);
 
   const handleAssign = async (ngayTruc, person) => {
     setSaving(true);
@@ -144,9 +179,37 @@ export function DutySchedulePage({ user, toast }) {
       schedules={schedules}
       scheduleSearch={scheduleSearch}
       onScheduleSearchChange={setScheduleSearch}
+      scheduleFilterSlot={
+        <CascadingUnitFilters
+          daiDoiIds={scheduleUnit.daiDoiIds}
+          lcnIds={scheduleUnit.lcnIds}
+          phongIds={scheduleUnit.phongIds}
+          onChangeFilters={setScheduleUnit}
+          showCompany={capTruc === "TieuDoan"}
+          showClass={capTruc === "DaiDoi"}
+          showRoom={false}
+          showResetButton={false}
+        />
+      }
       candidates={candidates}
       candidateSearch={candidateSearch}
       onCandidateSearchChange={setCandidateSearch}
+      candidateFilterSlot={
+        <CascadingUnitFilters
+          daiDoiIds={candidateUnit.daiDoiIds}
+          lcnIds={candidateUnit.lcnIds}
+          phongIds={candidateUnit.phongIds}
+          onChangeFilters={setCandidateUnit}
+          showCompany={capTruc === "TieuDoan"}
+          showClass={capTruc === "DaiDoi"}
+          showRoom={capTruc === "DaiDoi"}
+          hasExtraFilters={Boolean(candidateSearch)}
+          onResetAll={() => {
+            setCandidateUnit({ daiDoiIds: [], lcnIds: [], phongIds: [] });
+            setCandidateSearch("");
+          }}
+        />
+      }
       loadingCandidates={loadingCandidates}
       highlightPersonId={!canEdit ? user.MaHV || user.MaCB : null}
       canEdit={canEdit}
@@ -167,10 +230,11 @@ export function AccountsManagementPage({ user, toast }) {
   const companyId = user?.MaDaiDoi || null;
   const isChief = user.VaiTroThucTe === "ThuTruongTieuDoan";
   const [accounts, setAccounts] = useState([]);
-  const [companies, setCompanies] = useState([]);
-  const [filterDaiDoi, setFilterDaiDoi] = useState(
-    isChief ? "" : user.MaDaiDoi || ""
-  );
+  const [unitFilters, setUnitFilters] = useState({
+    daiDoiIds: [],
+    lcnIds: [],
+    phongIds: [],
+  });
   const [filterRoleType, setFilterRoleType] = useState("");
   const [filterStatus, setFilterStatus] = useState(null); // null | true | false
   const [searchValue, setSearchValue] = useState("");
@@ -181,15 +245,9 @@ export function AccountsManagementPage({ user, toast }) {
   const [confirmState, setConfirmState] = useState(null);
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
-    if (!isChief) return;
-    const controller = new AbortController();
-    api
-      .getCompanies({}, controller.signal)
-      .then((list) => setCompanies(list || []))
-      .catch(() => {});
-    return () => controller.abort();
-  }, [isChief]);
+  const dsMaDaiDoiKey = unitFilters.daiDoiIds.join(",");
+  const dsMaLcnKey = unitFilters.lcnIds.join(",");
+  const dsMaPhongKey = unitFilters.phongIds.join(",");
 
   const loadAccounts = useCallback(
     async (signal) => {
@@ -197,7 +255,10 @@ export function AccountsManagementPage({ user, toast }) {
       try {
         const list = await api.getAccounts(
           {
-            ma_dai_doi: isChief ? filterDaiDoi || null : companyId,
+            ma_dai_doi: isChief ? null : companyId,
+            ds_ma_dai_doi: isChief ? dsMaDaiDoiKey || null : null,
+            ds_ma_lcn: dsMaLcnKey || null,
+            ds_ma_phong: dsMaPhongKey || null,
             loai_nguoi_dung: filterRoleType || null,
             trang_thai: filterStatus,
             tu_khoa: searchValue || null,
@@ -215,7 +276,9 @@ export function AccountsManagementPage({ user, toast }) {
     },
     [
       isChief,
-      filterDaiDoi,
+      dsMaDaiDoiKey,
+      dsMaLcnKey,
+      dsMaPhongKey,
       filterRoleType,
       filterStatus,
       searchValue,
@@ -296,35 +359,36 @@ export function AccountsManagementPage({ user, toast }) {
   return (
     <>
       <div className="space-y-4">
-        <section className="lg-content-card flex flex-wrap items-center gap-3 p-4">
+        <section className="lg-content-card flex flex-wrap items-center gap-2.5 p-4">
           <div className="flex items-center gap-2 text-xs font-semibold text-[var(--text-secondary)]">
             <KeyRound className="h-4 w-4 text-[var(--accent)]" />
             <span>Bộ lọc SQL:</span>
           </div>
+          <CascadingUnitFilters
+            daiDoiIds={unitFilters.daiDoiIds}
+            lcnIds={unitFilters.lcnIds}
+            phongIds={unitFilters.phongIds}
+            onChangeFilters={setUnitFilters}
+            hasExtraFilters={
+              Boolean(filterRoleType || searchValue) || filterStatus !== null
+            }
+            onResetAll={() => {
+              setUnitFilters({ daiDoiIds: [], lcnIds: [], phongIds: [] });
+              setFilterRoleType("");
+              setFilterStatus(null);
+              setSearchValue("");
+            }}
+          />
           {isChief && (
-            <>
-              <select
-                value={filterDaiDoi}
-                onChange={(e) => setFilterDaiDoi(e.target.value)}
-                className="glass-input max-w-xs text-xs"
-              >
-                <option value="">Tất cả đơn vị</option>
-                {companies.map((dd) => (
-                  <option key={dd.MaDaiDoi} value={dd.MaDaiDoi}>
-                    {dd.TenDaiDoi}
-                  </option>
-                ))}
-              </select>
-              <select
-                value={filterRoleType}
-                onChange={(e) => setFilterRoleType(e.target.value)}
-                className="glass-input max-w-xs text-xs"
-              >
-                <option value="">Tất cả đối tượng</option>
-                <option value="HocVien">Học viên</option>
-                <option value="CanBo">Cán bộ</option>
-              </select>
-            </>
+            <select
+              value={filterRoleType}
+              onChange={(e) => setFilterRoleType(e.target.value)}
+              className="glass-input min-h-[36px] w-auto py-1 text-xs"
+            >
+              <option value="">Tất cả đối tượng</option>
+              <option value="HocVien">Học viên</option>
+              <option value="CanBo">Cán bộ</option>
+            </select>
           )}
           <select
             value={
@@ -334,7 +398,7 @@ export function AccountsManagementPage({ user, toast }) {
               const v = e.target.value;
               setFilterStatus(v === "" ? null : v === "true");
             }}
-            className="glass-input max-w-xs text-xs"
+            className="glass-input min-h-[36px] w-auto py-1 text-xs"
           >
             <option value="">Tất cả trạng thái</option>
             <option value="true">Đang hoạt động</option>

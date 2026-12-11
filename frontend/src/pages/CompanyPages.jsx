@@ -10,16 +10,19 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { api } from "../api/client";
+import { useAuth } from "../context/AuthContext";
 import { useDebouncedValue } from "../hooks/useDebouncedValue";
+import CascadingUnitFilters from "../components/CascadingUnitFilters";
 import ConfirmModal from "../components/ConfirmModal";
 import MultiSelectList from "../components/MultiSelectList";
-import StatusBadge from "../components/StatusBadge";
 import {
   CompanyRankingView,
   LeaveEvaluationView,
   WarningsListView,
 } from "../components/StatsViews";
+import StatusBadge from "../components/StatusBadge";
 import ViolationRecorderPanel from "../components/ViolationRecorderPanel";
+import { MultiWeekFilter, SingleWeekSelect } from "../components/WeekFilters";
 import { ClassRankingView } from "./StudentPages";
 
 const ATTENDANCE_STATUSES = [
@@ -50,6 +53,11 @@ export function CompanyAttendancePage({ user, toast }) {
   const companyId = user?.MaDaiDoi || null;
   const [summary, setSummary] = useState(null);
   const [students, setStudents] = useState([]);
+  const [unitFilters, setUnitFilters] = useState({
+    daiDoiIds: [],
+    lcnIds: [],
+    phongIds: [],
+  });
   const [hvSearch, setHvSearch] = useState("");
   const [trangThaiFilter, setTrangThaiFilter] = useState("");
   const [chiLayVangMat, setChiLayVangMat] = useState(false);
@@ -60,18 +68,28 @@ export function CompanyAttendancePage({ user, toast }) {
   const [busyId, setBusyId] = useState(null);
   const [batchBusy, setBatchBusy] = useState(false);
 
-  const loadSummary = useCallback(async (signal) => {
-    if (!companyId) return;
-    try {
-      const sum = await api.getStudentsSummary(
-        { ma_dai_doi: companyId },
-        signal
-      );
-      setSummary(sum);
-    } catch (err) {
-      if (err.name !== "AbortError") toastRef.current?.error(err.message);
-    }
-  }, [companyId]);
+  const dsMaLcnKey = unitFilters.lcnIds.join(",");
+  const dsMaPhongKey = unitFilters.phongIds.join(",");
+
+  const loadSummary = useCallback(
+    async (signal) => {
+      if (!companyId) return;
+      try {
+        const sum = await api.getStudentsSummary(
+          {
+            ma_dai_doi: companyId,
+            ds_ma_lcn: dsMaLcnKey || null,
+            ds_ma_phong: dsMaPhongKey || null,
+          },
+          signal
+        );
+        setSummary(sum);
+      } catch (err) {
+        if (err.name !== "AbortError") toastRef.current?.error(err.message);
+      }
+    },
+    [companyId, dsMaLcnKey, dsMaPhongKey]
+  );
 
   const loadStudents = useCallback(
     async (signal) => {
@@ -81,6 +99,8 @@ export function CompanyAttendancePage({ user, toast }) {
         const list = await api.getStudents(
           {
             ma_dai_doi: companyId,
+            ds_ma_lcn: dsMaLcnKey || null,
+            ds_ma_phong: dsMaPhongKey || null,
             trang_thai: trangThaiFilter || null,
             chi_lay_vang_mat: chiLayVangMat,
             tu_khoa: hvSearch || null,
@@ -94,7 +114,14 @@ export function CompanyAttendancePage({ user, toast }) {
         if (!signal?.aborted) setLoadingList(false);
       }
     },
-    [companyId, trangThaiFilter, chiLayVangMat, hvSearch]
+    [
+      companyId,
+      dsMaLcnKey,
+      dsMaPhongKey,
+      trangThaiFilter,
+      chiLayVangMat,
+      hvSearch,
+    ]
   );
 
   useEffect(() => {
@@ -109,10 +136,12 @@ export function CompanyAttendancePage({ user, toast }) {
     setBusyId(hv.MaHV);
     try {
       const res = await api.updateAttendanceSingle(hv.MaHV, status);
-      toast.success(res.ThongBao || `Đã chuyển ${hv.HoTen} sang ${status}.`);
+      toastRef.current?.success(
+        res.ThongBao || `Đã chuyển ${hv.HoTen} sang ${status}.`
+      );
       await Promise.all([loadSummary(), loadStudents()]);
     } catch (err) {
-      toast.error(err.message);
+      toastRef.current?.error(err.message);
     } finally {
       setBusyId(null);
     }
@@ -126,11 +155,11 @@ export function CompanyAttendancePage({ user, toast }) {
         hv_ids: selectedHVs,
         trang_thai: batchStatus,
       });
-      toast.success(res.message);
+      toastRef.current?.success(res.message);
       setSelectedHVs([]);
       await Promise.all([loadSummary(), loadStudents()]);
     } catch (err) {
-      toast.error(err.message);
+      toastRef.current?.error(err.message);
     } finally {
       setBatchBusy(false);
     }
@@ -140,11 +169,13 @@ export function CompanyAttendancePage({ user, toast }) {
     setBatchBusy(true);
     try {
       const res = await api.resetAllAttendance();
-      toast.success(res.ThongBao || "Đã đặt toàn bộ quân số về Có mặt.");
+      toastRef.current?.success(
+        res.ThongBao || "Đã đặt toàn bộ quân số về Có mặt."
+      );
       setSelectedHVs([]);
       await Promise.all([loadSummary(), loadStudents()]);
     } catch (err) {
-      toast.error(err.message);
+      toastRef.current?.error(err.message);
     } finally {
       setBatchBusy(false);
     }
@@ -212,6 +243,22 @@ export function CompanyAttendancePage({ user, toast }) {
         maxHeightClass="max-h-[520px]"
         filterControls={
           <>
+            <CascadingUnitFilters
+              daiDoiIds={unitFilters.daiDoiIds}
+              lcnIds={unitFilters.lcnIds}
+              phongIds={unitFilters.phongIds}
+              onChangeFilters={setUnitFilters}
+              showCompany={false}
+              hasExtraFilters={
+                Boolean(hvSearch || trangThaiFilter) || chiLayVangMat
+              }
+              onResetAll={() => {
+                setUnitFilters({ daiDoiIds: [], lcnIds: [], phongIds: [] });
+                setHvSearch("");
+                setTrangThaiFilter("");
+                setChiLayVangMat(false);
+              }}
+            />
             <select
               value={trangThaiFilter}
               onChange={(e) => {
@@ -309,7 +356,7 @@ export function CompanyAttendancePage({ user, toast }) {
 }
 
 /** Mục 3 Chỉ huy ĐĐ: 05 tab con Thống kê & Quản lý lỗi Đại đội */
-export function CompanyStatsAndErrorsPage({ user, weekId, toast }) {
+export function CompanyStatsAndErrorsPage({ user, toast }) {
   const [subTab, setSubTab] = useState("class-ranking");
 
   const tabs = [
@@ -342,20 +389,16 @@ export function CompanyStatsAndErrorsPage({ user, weekId, toast }) {
 
       {subTab === "class-ranking" && (
         <ClassRankingView
-          weekId={weekId}
           maDaiDoi={user.MaDaiDoi}
           canSync
           toast={toast}
           title={`Xếp hạng thi đua các Lớp (${user.TenDaiDoi})`}
         />
       )}
-      {subTab === "company-ranking" && (
-        <CompanyRankingView weekId={weekId} canSync={false} />
-      )}
+      {subTab === "company-ranking" && <CompanyRankingView canSync={false} />}
       {subTab === "manage-errors" && (
         <ViolationRecorderPanel
           user={user}
-          weekId={weekId}
           toast={toast}
           capCham="DaiDoi"
           maDaiDoiScope={user.MaDaiDoi}
@@ -365,14 +408,12 @@ export function CompanyStatsAndErrorsPage({ user, weekId, toast }) {
       )}
       {subTab === "warnings" && (
         <WarningsListView
-          weekId={weekId}
           maDaiDoi={user.MaDaiDoi}
           title={`Cảnh báo 04 mức (${user.TenDaiDoi})`}
         />
       )}
       {subTab === "leave-eval" && (
         <LeaveEvaluationView
-          weekId={weekId}
           maDaiDoi={user.MaDaiDoi}
           title={`Đánh giá Nhãn Xanh/Đỏ (${user.TenDaiDoi})`}
         />
@@ -382,18 +423,22 @@ export function CompanyStatsAndErrorsPage({ user, weekId, toast }) {
 }
 
 /** Mục 4 Chỉ huy ĐĐ: Cấu hình tham số Đại đội */
-export function CompanyConfigPage({ user, weekId, toast }) {
+export function CompanyConfigPage({ user, toast }) {
+  const { currentWeekId } = useAuth();
+  const toastRef = useRef(toast);
+  toastRef.current = toast;
+  const companyId = user?.MaDaiDoi || null;
   const [heSo, setHeSo] = useState(1.0);
   const [nguong, setNguong] = useState(10.0);
   const [companyInfo, setCompanyInfo] = useState(null);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    if (!user?.MaDaiDoi) return;
+    if (!companyId) return;
     const controller = new AbortController();
     api
       .getCompanies(
-        { ma_dai_doi: user.MaDaiDoi, ma_tuan: weekId },
+        { ma_dai_doi: companyId, ma_tuan: currentWeekId },
         controller.signal
       )
       .then((list) => {
@@ -406,23 +451,23 @@ export function CompanyConfigPage({ user, weekId, toast }) {
       })
       .catch(() => {});
     return () => controller.abort();
-  }, [user?.MaDaiDoi, weekId]);
+  }, [companyId, currentWeekId]);
 
   const handleSave = async (e) => {
     e.preventDefault();
     setSaving(true);
     try {
       const updated = await api.updateCompanyConfig({
-        ma_dai_doi: user.MaDaiDoi,
+        ma_dai_doi: companyId,
         he_so_diem: Number(heSo),
         nguong_diem_cam: Number(nguong),
       });
       setCompanyInfo((prev) => ({ ...(prev || {}), ...updated }));
-      toast.success(
+      toastRef.current?.success(
         `Đã lưu tham số ${user.TenDaiDoi}: Hệ số ${updated.HeSoDiemCapTieuDoan}x, Ngưỡng cấm ${updated.NguongDiemCamTranhThu}đ.`
       );
     } catch (err) {
-      toast.error(err.message);
+      toastRef.current?.error(err.message);
     } finally {
       setSaving(false);
     }
@@ -478,43 +523,72 @@ export function CompanyConfigPage({ user, weekId, toast }) {
   );
 }
 
-/** Mục 5 Chỉ huy ĐĐ: Cấu hình lệnh cấm tranh thủ Đại đội */
-export function CompanyBanPage({ user, weekId, selectedWeek, toast }) {
+/** Mục 5 Chỉ huy ĐĐ: Cấu hình lệnh cấm tranh thủ Đại đội (Khóa tuần đã qua + MultiWeekFilter lịch sử) */
+export function CompanyBanPage({ user, toast }) {
+  const { weeks, currentWeekId } = useAuth();
   const toastRef = useRef(toast);
   toastRef.current = toast;
   const companyId = user?.MaDaiDoi || null;
+
+  // Khối cấu hình tuần (chọn 1 tuần, mặc định tuần hiện tại)
+  const [banWeekId, setBanWeekId] = useState(currentWeekId);
   const [companyStatus, setCompanyStatus] = useState(null);
-  const [history, setHistory] = useState([]);
-  const [historySearchInput, setHistorySearchInput] = useState("");
-  const historySearch = useDebouncedValue(historySearchInput, 280);
   const [lyDo, setLyDo] = useState("");
   const [busy, setBusy] = useState(false);
   const [confirmUnban, setConfirmUnban] = useState(null);
 
+  // Khối lịch sử lệnh cấm (chọn 1 hoặc nhiều tuần qua MultiWeekFilter)
+  const [history, setHistory] = useState([]);
+  const [historyWeekIds, setHistoryWeekIds] = useState(() =>
+    currentWeekId ? [currentWeekId] : []
+  );
+  const historyWeekInitRef = useRef(Boolean(currentWeekId));
+  const [historySearchInput, setHistorySearchInput] = useState("");
+  const historySearch = useDebouncedValue(historySearchInput, 280);
+
+  useEffect(() => {
+    if (!banWeekId && currentWeekId) {
+      setBanWeekId(currentWeekId);
+    }
+  }, [banWeekId, currentWeekId]);
+
+  useEffect(() => {
+    if (!historyWeekInitRef.current && currentWeekId) {
+      historyWeekInitRef.current = true;
+      setHistoryWeekIds([currentWeekId]);
+    }
+  }, [currentWeekId]);
+
   const loadStatus = useCallback(
     async (signal) => {
-      if (!companyId || !weekId) return;
+      if (!companyId || !banWeekId) return;
       try {
         const ddList = await api.getCompanies(
-          { ma_dai_doi: companyId, ma_tuan: weekId },
+          { ma_dai_doi: companyId, ma_tuan: banWeekId },
           signal
         );
         const dd = ddList?.[0] || null;
         setCompanyStatus(dd);
-        if (dd?.LyDoCamRieng) setLyDo(dd.LyDoCamRieng);
+        setLyDo(dd?.LyDoCamRieng || "");
       } catch (err) {
         if (err.name !== "AbortError") toastRef.current?.error(err.message);
       }
     },
-    [companyId, weekId]
+    [companyId, banWeekId]
   );
+
+  const historyDsMaTuanKey = historyWeekIds.join(",");
 
   const loadHistory = useCallback(
     async (signal) => {
-      if (!companyId) return;
+      if (!companyId || (!historyWeekInitRef.current && !currentWeekId)) return;
       try {
         const hist = await api.getCompanyBanHistory(
-          { ma_dai_doi: companyId, tu_khoa: historySearch || null },
+          {
+            ma_dai_doi: companyId,
+            ds_ma_tuan: historyDsMaTuanKey || null,
+            tu_khoa: historySearch || null,
+          },
           signal
         );
         setHistory(hist || []);
@@ -522,7 +596,7 @@ export function CompanyBanPage({ user, weekId, selectedWeek, toast }) {
         if (err.name !== "AbortError") toastRef.current?.error(err.message);
       }
     },
-    [companyId, historySearch]
+    [companyId, currentWeekId, historyDsMaTuanKey, historySearch]
   );
 
   useEffect(() => {
@@ -539,18 +613,21 @@ export function CompanyBanPage({ user, weekId, selectedWeek, toast }) {
 
   const handleEnableBan = async (e) => {
     e.preventDefault();
+    if (!banWeekId) return;
     setBusy(true);
     try {
       const res = await api.manageCompanyBan({
-        ma_dai_doi: user.MaDaiDoi,
-        ma_tuan: weekId,
+        ma_dai_doi: companyId,
+        ma_tuan: banWeekId,
         hanh_dong: "Bat",
         ly_do: lyDo.trim(),
       });
-      toast.success(res.ThongBao || "Đã ban hành lệnh cấm tranh thủ Đại đội.");
+      toastRef.current?.success(
+        res.ThongBao || "Đã ban hành lệnh cấm tranh thủ Đại đội."
+      );
       await Promise.all([loadStatus(), loadHistory()]);
     } catch (err) {
-      toast.error(err.message);
+      toastRef.current?.error(err.message);
     } finally {
       setBusy(false);
     }
@@ -560,21 +637,27 @@ export function CompanyBanPage({ user, weekId, selectedWeek, toast }) {
     setBusy(true);
     try {
       const res = await api.manageCompanyBan({
-        ma_dai_doi: user.MaDaiDoi,
+        ma_dai_doi: companyId,
         ma_tuan: targetWeekId,
         hanh_dong: "Go",
       });
-      toast.success(res.ThongBao || "Đã gỡ lệnh cấm riêng Đại đội.");
+      toastRef.current?.success(
+        res.ThongBao || "Đã gỡ lệnh cấm riêng Đại đội."
+      );
       setConfirmUnban(null);
       await Promise.all([loadStatus(), loadHistory()]);
     } catch (err) {
-      toast.error(err.message);
+      toastRef.current?.error(err.message);
     } finally {
       setBusy(false);
     }
   };
 
-  const battalionBanned = selectedWeek?.LoaiTuan === "CamTranhThu";
+  const selectedBanWeek = weeks.find((w) => w.MaTuan === banWeekId) || null;
+  const isPastBanWeek = Boolean(
+    selectedBanWeek?.DaQua || companyStatus?.TuanDaQua
+  );
+  const battalionBanned = selectedBanWeek?.LoaiTuan === "CamTranhThu";
 
   return (
     <div className="space-y-5">
@@ -586,7 +669,7 @@ export function CompanyBanPage({ user, weekId, selectedWeek, toast }) {
               Cảnh báo: Tuần này đang áp dụng lệnh Cấm tranh thủ toàn Tiểu đoàn
             </div>
             <div className="mt-0.5 text-xs">
-              {selectedWeek?.GhiChu ||
+              {selectedBanWeek?.GhiChu ||
                 "Toàn bộ học viên trong Tiểu đoàn không được giải quyết tranh thủ tuần này."}
             </div>
           </div>
@@ -600,19 +683,32 @@ export function CompanyBanPage({ user, weekId, selectedWeek, toast }) {
               Lệnh cấm tranh thủ riêng — {user.TenDaiDoi}
             </h2>
             <p className="text-xs text-[var(--text-muted)]">
-              Tuần đang chọn: {selectedWeek?.TenTuan || ""}
+              Tuần đang xem: <strong>{selectedBanWeek?.TenTuan || ""}</strong>
             </p>
           </div>
-          {companyStatus && (
-            <StatusBadge
-              variant={companyStatus.DangBiCamRieng ? "red" : "green"}
-              label={
-                companyStatus.DangBiCamRieng
-                  ? `Đang cấm (${companyStatus.TenCapBanHanhCam || ""})`
-                  : "Không có lệnh cấm riêng"
-              }
+          <div className="flex flex-wrap items-center gap-2">
+            <SingleWeekSelect
+              weeks={weeks}
+              value={banWeekId}
+              onChange={setBanWeekId}
             />
-          )}
+            {isPastBanWeek && (
+              <span className="status-badge status-badge--yellow">
+                <Lock className="h-3 w-3" />
+                Tuần đã kết thúc — chỉ xem
+              </span>
+            )}
+            {companyStatus && (
+              <StatusBadge
+                variant={companyStatus.DangBiCamRieng ? "red" : "green"}
+                label={
+                  companyStatus.DangBiCamRieng
+                    ? `Đang cấm (${companyStatus.TenCapBanHanhCam || ""})`
+                    : "Không có lệnh cấm riêng"
+                }
+              />
+            )}
+          </div>
         </div>
 
         <form onSubmit={handleEnableBan} className="mt-4 space-y-3">
@@ -627,7 +723,7 @@ export function CompanyBanPage({ user, weekId, selectedWeek, toast }) {
               value={lyDo}
               onChange={(e) => setLyDo(e.target.value)}
               placeholder="Ví dụ: Đại đội chưa hoàn thành tổng vệ sinh doanh trại..."
-              disabled={companyStatus && !companyStatus.CoTheBatCam}
+              disabled={isPastBanWeek || (companyStatus && !companyStatus.CoTheBatCam)}
               className="glass-input"
             />
           </div>
@@ -637,6 +733,7 @@ export function CompanyBanPage({ user, weekId, selectedWeek, toast }) {
               type="submit"
               disabled={
                 busy ||
+                isPastBanWeek ||
                 !lyDo.trim() ||
                 (companyStatus && !companyStatus.CoTheBatCam)
               }
@@ -653,25 +750,27 @@ export function CompanyBanPage({ user, weekId, selectedWeek, toast }) {
             {companyStatus?.DangBiCamRieng && (
               <button
                 type="button"
-                disabled={busy || !companyStatus.CoTheGoCam}
+                disabled={busy || isPastBanWeek || !companyStatus.CoTheGoCam}
                 onClick={() =>
                   setConfirmUnban({
-                    maTuan: weekId,
-                    tenTuan: selectedWeek?.TenTuan || "Tuần hiện tại",
+                    maTuan: banWeekId,
+                    tenTuan: selectedBanWeek?.TenTuan || "Tuần đã chọn",
                     tenDaiDoi: user.TenDaiDoi,
                   })
                 }
                 title={
-                  companyStatus.CoTheGoCam
-                    ? "Gỡ lệnh cấm riêng"
-                    : "Lệnh cấm do Thủ trưởng Tiểu đoàn ban hành — cấp Đại đội không được phép gỡ"
+                  isPastBanWeek
+                    ? "Tuần đã kết thúc — chỉ xem"
+                    : companyStatus.CoTheGoCam
+                      ? "Gỡ lệnh cấm riêng"
+                      : "Lệnh cấm do Thủ trưởng Tiểu đoàn ban hành — cấp Đại đội không được phép gỡ"
                 }
                 className="btn-glass text-xs"
               >
-                {companyStatus.CoTheGoCam ? (
-                  <CheckCircle2 className="h-3.5 w-3.5 text-[#0B6B49]" />
-                ) : (
+                {isPastBanWeek || !companyStatus.CoTheGoCam ? (
                   <Lock className="h-3.5 w-3.5" />
+                ) : (
+                  <CheckCircle2 className="h-3.5 w-3.5 text-[#0B6B49]" />
                 )}
                 <span>Gỡ lệnh cấm tuần này</span>
               </button>
@@ -688,20 +787,29 @@ export function CompanyBanPage({ user, weekId, selectedWeek, toast }) {
               Lịch sử lệnh cấm tranh thủ ({history.length})
             </h3>
           </div>
-          <div className="relative w-60">
-            <Search
-              aria-hidden="true"
-              className="pointer-events-none absolute top-1/2 left-[14px] h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]"
+          <div className="flex flex-wrap items-center gap-2">
+            <MultiWeekFilter
+              weeks={weeks}
+              selectedWeekIds={historyWeekIds}
+              currentWeekId={currentWeekId}
+              onChange={setHistoryWeekIds}
             />
-            <input
-              type="text"
-              value={historySearchInput}
-              onChange={(e) => setHistorySearchInput(e.target.value)}
-              placeholder="Tìm lý do, tên tuần trên SQL..."
-              className="glass-input glass-input--with-icon min-h-[36px] py-1 text-xs"
-            />
+            <div className="relative w-56">
+              <Search
+                aria-hidden="true"
+                className="pointer-events-none absolute top-1/2 left-[14px] h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]"
+              />
+              <input
+                type="text"
+                value={historySearchInput}
+                onChange={(e) => setHistorySearchInput(e.target.value)}
+                placeholder="Tìm lý do, tên tuần trên SQL..."
+                className="glass-input glass-input--with-icon min-h-[36px] py-1 text-xs"
+              />
+            </div>
           </div>
         </div>
+
         <div className="mt-3 overflow-x-auto">
           {history.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-black/10 py-6 text-center text-xs text-[var(--text-muted)]">
@@ -720,45 +828,61 @@ export function CompanyBanPage({ user, weekId, selectedWeek, toast }) {
                 </tr>
               </thead>
               <tbody className="divide-y divide-black/[0.06]">
-                {history.map((h) => (
-                  <tr key={h.MaCamDD}>
-                    <td className="py-2.5 pr-3 font-semibold text-[var(--text-primary)]">
-                      {h.TenTuan}
-                    </td>
-                    <td className="py-2.5 pr-3">
-                      <StatusBadge
-                        variant={h.CapBanHanh === "TieuDoan" ? "red" : "amber"}
-                        label={h.TenCapBanHanh}
-                      />
-                    </td>
-                    <td className="py-2.5 pr-3 text-[var(--text-secondary)]">
-                      {h.TenNguoiCam}
-                    </td>
-                    <td className="py-2.5 pr-3 text-[var(--text-primary)]">
-                      {h.LyDo}
-                    </td>
-                    <td className="py-2.5 pr-3 text-[var(--text-muted)] tabular-nums">
-                      {formatDateVi(h.NgayCapNhat)}
-                    </td>
-                    <td className="py-2.5 text-right">
-                      <button
-                        type="button"
-                        disabled={!h.CoTheGoCam || busy}
-                        onClick={() =>
-                          setConfirmUnban({
-                            maTuan: h.MaTuan,
-                            tenTuan: h.TenTuan,
-                            tenDaiDoi: h.TenDaiDoi,
-                          })
-                        }
-                        className="btn-glass min-h-[30px] px-2.5 text-[11px]"
-                      >
-                        {!h.CoTheGoCam && <Lock className="h-3 w-3" />}
-                        <span>Gỡ</span>
-                      </button>
-                    </td>
-                  </tr>
-                ))}
+                {history.map((h) => {
+                  const past = Boolean(h.TuanDaQua);
+                  const canUnban = !past && Boolean(h.CoTheGoCam);
+                  return (
+                    <tr key={h.MaCamDD}>
+                      <td className="py-2.5 pr-3 font-semibold text-[var(--text-primary)]">
+                        {h.TenTuan}
+                        {past && (
+                          <span className="ml-1.5 rounded-full bg-black/[0.07] px-1.5 py-0.5 text-[10px] font-medium text-[var(--text-muted)]">
+                            Đã qua
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-2.5 pr-3">
+                        <StatusBadge
+                          variant={h.CapBanHanh === "TieuDoan" ? "red" : "amber"}
+                          label={h.TenCapBanHanh}
+                        />
+                      </td>
+                      <td className="py-2.5 pr-3 text-[var(--text-secondary)]">
+                        {h.TenNguoiCam}
+                      </td>
+                      <td className="py-2.5 pr-3 text-[var(--text-primary)]">
+                        {h.LyDo}
+                      </td>
+                      <td className="py-2.5 pr-3 text-[var(--text-muted)] tabular-nums">
+                        {formatDateVi(h.NgayCapNhat)}
+                      </td>
+                      <td className="py-2.5 text-right">
+                        <button
+                          type="button"
+                          disabled={!canUnban || busy}
+                          title={
+                            past
+                              ? "Tuần đã kết thúc — chỉ xem"
+                              : canUnban
+                                ? "Gỡ lệnh cấm"
+                                : "Không đủ quyền gỡ lệnh cấm của Tiểu đoàn"
+                          }
+                          onClick={() =>
+                            setConfirmUnban({
+                              maTuan: h.MaTuan,
+                              tenTuan: h.TenTuan,
+                              tenDaiDoi: h.TenDaiDoi,
+                            })
+                          }
+                          className="btn-glass min-h-[30px] px-2.5 text-[11px]"
+                        >
+                          {!canUnban && <Lock className="h-3 w-3" />}
+                          <span>Gỡ</span>
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           )}
@@ -782,6 +906,7 @@ export function CompanyBanPage({ user, weekId, selectedWeek, toast }) {
               ]
             : []
         }
+        confirmLabel="Gỡ lệnh cấm"
       />
     </div>
   );

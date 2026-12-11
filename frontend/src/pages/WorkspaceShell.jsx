@@ -28,7 +28,7 @@ import {
 } from "./StudentPages";
 
 export default function WorkspaceShell({ activeTab }) {
-  const { user, weeks, selectedWeekId, selectedWeek, refreshWeeks } = useAuth();
+  const { user, refreshWeeks } = useAuth();
   const toast = useToast();
 
   if (!user) return null;
@@ -36,13 +36,12 @@ export default function WorkspaceShell({ activeTab }) {
   switch (activeTab) {
     // Học viên & Lớp trưởng
     case "hv-trang-chu":
-      return <StudentHomePage user={user} weekId={selectedWeekId} />;
+      return <StudentHomePage user={user} />;
     case "hv-chi-tiet-loi":
-      return <StudentViolationsPage user={user} weekId={selectedWeekId} />;
+      return <StudentViolationsPage user={user} />;
     case "hv-thi-dua-lop":
       return (
         <ClassRankingView
-          weekId={selectedWeekId}
           maDaiDoi={user.MaDaiDoi}
           canSync={false}
           title={`Thống kê thi đua các Lớp (${user.TenDaiDoi})`}
@@ -51,16 +50,9 @@ export default function WorkspaceShell({ activeTab }) {
     case "hv-lich-truc":
       return <DutySchedulePage user={user} toast={toast} />;
     case "lt-vi-pham-lop":
-      return <ClassViolationsMonitorPage user={user} weekId={selectedWeekId} />;
+      return <ClassViolationsMonitorPage user={user} />;
     case "lt-an-phat-lop":
-      return (
-        <PenaltiesPage
-          user={user}
-          weekId={selectedWeekId}
-          weeks={weeks}
-          toast={toast}
-        />
-      );
+      return <PenaltiesPage user={user} toast={toast} />;
 
     // Chỉ huy Đại đội
     case "dd-quan-so":
@@ -68,67 +60,34 @@ export default function WorkspaceShell({ activeTab }) {
     case "dd-lich-truc":
       return <DutySchedulePage user={user} toast={toast} />;
     case "dd-thong-ke-loi":
-      return (
-        <CompanyStatsAndErrorsPage
-          user={user}
-          weekId={selectedWeekId}
-          toast={toast}
-        />
-      );
+      return <CompanyStatsAndErrorsPage user={user} toast={toast} />;
     case "dd-tham-so":
-      return (
-        <CompanyConfigPage user={user} weekId={selectedWeekId} toast={toast} />
-      );
+      return <CompanyConfigPage user={user} toast={toast} />;
     case "dd-cam-tranh-thu":
-      return (
-        <CompanyBanPage
-          user={user}
-          weekId={selectedWeekId}
-          selectedWeek={selectedWeek}
-          toast={toast}
-        />
-      );
+      return <CompanyBanPage user={user} toast={toast} />;
     case "dd-an-phat":
-      return (
-        <PenaltiesPage
-          user={user}
-          weekId={selectedWeekId}
-          weeks={weeks}
-          toast={toast}
-        />
-      );
+      return <PenaltiesPage user={user} toast={toast} />;
     case "dd-tai-khoan":
       return <AccountsManagementPage user={user} toast={toast} />;
 
     // Trợ lý Tiểu đoàn
     case "tltd-quan-so":
-      return <ThreeLevelAttendancePage weekId={selectedWeekId} />;
+      return <ThreeLevelAttendancePage />;
     case "tltd-thong-ke":
-      return <AssistantStatsPage weekId={selectedWeekId} toast={toast} />;
+      return <AssistantStatsPage toast={toast} />;
     case "tltd-canh-bao":
-      return <BattalionWarningsAndEvalPage weekId={selectedWeekId} />;
+      return <BattalionWarningsAndEvalPage />;
     case "tltd-lich-truc":
       return <DutySchedulePage user={user} toast={toast} />;
 
     // Thủ trưởng Tiểu đoàn
     case "tttd-quan-so":
-      return <ThreeLevelAttendancePage weekId={selectedWeekId} />;
+      return <ThreeLevelAttendancePage />;
     case "tttd-thong-ke-loi":
-      return (
-        <ChiefStatsAndErrorsPage
-          user={user}
-          weekId={selectedWeekId}
-          toast={toast}
-        />
-      );
+      return <ChiefStatsAndErrorsPage user={user} toast={toast} />;
     case "tttd-cam-tranh-thu":
       return (
-        <ChiefLeaveBanConfigPage
-          weekId={selectedWeekId}
-          selectedWeek={selectedWeek}
-          refreshWeeks={refreshWeeks}
-          toast={toast}
-        />
+        <ChiefLeaveBanConfigPage refreshWeeks={refreshWeeks} toast={toast} />
       );
     case "tttd-danh-muc-loi":
       return <ChiefErrorCatalogPage toast={toast} />;
@@ -137,7 +96,7 @@ export default function WorkspaceShell({ activeTab }) {
 
     // Tab Trực ban động
     case "truc-ban":
-      return <DutyPage user={user} weekId={selectedWeekId} toast={toast} />;
+      return <DutyPage user={user} toast={toast} />;
 
     default:
       return null;

@@ -8,10 +8,13 @@ import {
   Lock,
   Plus,
   Search,
+  ShieldCheck,
   Trash2,
 } from "lucide-react";
 import { api } from "../api/client";
+import { useAuth } from "../context/AuthContext";
 import { useDebouncedValue } from "../hooks/useDebouncedValue";
+import CascadingUnitFilters from "../components/CascadingUnitFilters";
 import ConfirmModal from "../components/ConfirmModal";
 import GlassModal from "../components/GlassModal";
 import MultiSelectList from "../components/MultiSelectList";
@@ -23,6 +26,7 @@ import {
 } from "../components/StatsViews";
 import StudentDetailDrawer from "../components/StudentDetailDrawer";
 import ViolationRecorderPanel from "../components/ViolationRecorderPanel";
+import { MultiWeekFilter, SingleWeekSelect } from "../components/WeekFilters";
 import { ClassRankingView } from "./StudentPages";
 
 const ATTENDANCE_STATUSES = [
@@ -46,14 +50,13 @@ function formatTimeVi(iso) {
 }
 
 /** Mục 1 Trợ lý TĐ & Thủ trưởng TĐ: Xem quân số 3 cấp (100% lọc trên SQL) */
-export function ThreeLevelAttendancePage({ weekId }) {
-  const [companies, setCompanies] = useState([]);
-  const [classes, setClasses] = useState([]);
-  const [rooms, setRooms] = useState([]);
-
-  const [maDaiDoi, setMaDaiDoi] = useState("");
-  const [maLcn, setMaLcn] = useState("");
-  const [maPhong, setMaPhong] = useState("");
+export function ThreeLevelAttendancePage() {
+  const { currentWeekId } = useAuth();
+  const [unitFilters, setUnitFilters] = useState({
+    daiDoiIds: [],
+    lcnIds: [],
+    phongIds: [],
+  });
   const [trangThai, setTrangThai] = useState("");
   const [chiLayVangMat, setChiLayVangMat] = useState(false);
   const [searchInput, setSearchInput] = useState("");
@@ -63,42 +66,18 @@ export function ThreeLevelAttendancePage({ weekId }) {
   const [students, setStudents] = useState([]);
   const [selectedHv, setSelectedHv] = useState(null);
 
-  useEffect(() => {
-    const controller = new AbortController();
-    api
-      .getCompanies({ ma_tuan: weekId }, controller.signal)
-      .then((list) => setCompanies(list || []))
-      .catch(() => {});
-    return () => controller.abort();
-  }, [weekId]);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    api
-      .getClasses(maDaiDoi || null, controller.signal)
-      .then((list) => setClasses(list || []))
-      .catch((err) => {
-        if (err.name !== "AbortError") setClasses([]);
-      });
-    api
-      .getRooms(maDaiDoi || null, controller.signal)
-      .then((list) => setRooms(list || []))
-      .catch((err) => {
-        if (err.name !== "AbortError") setRooms([]);
-      });
-    setMaLcn("");
-    setMaPhong("");
-    return () => controller.abort();
-  }, [maDaiDoi]);
+  const dsMaDaiDoiKey = unitFilters.daiDoiIds.join(",");
+  const dsMaLcnKey = unitFilters.lcnIds.join(",");
+  const dsMaPhongKey = unitFilters.phongIds.join(",");
 
   useEffect(() => {
     const controller = new AbortController();
     api
       .getStudentsSummary(
         {
-          ma_dai_doi: maDaiDoi || null,
-          ma_lcn: maLcn || null,
-          ma_phong: maPhong || null,
+          ds_ma_dai_doi: dsMaDaiDoiKey || null,
+          ds_ma_lcn: dsMaLcnKey || null,
+          ds_ma_phong: dsMaPhongKey || null,
         },
         controller.signal
       )
@@ -110,9 +89,9 @@ export function ThreeLevelAttendancePage({ weekId }) {
     api
       .getStudents(
         {
-          ma_dai_doi: maDaiDoi || null,
-          ma_lcn: maLcn || null,
-          ma_phong: maPhong || null,
+          ds_ma_dai_doi: dsMaDaiDoiKey || null,
+          ds_ma_lcn: dsMaLcnKey || null,
+          ds_ma_phong: dsMaPhongKey || null,
           trang_thai: trangThai || null,
           chi_lay_vang_mat: chiLayVangMat,
           tu_khoa: tuKhoa || null,
@@ -125,7 +104,14 @@ export function ThreeLevelAttendancePage({ weekId }) {
       });
 
     return () => controller.abort();
-  }, [maDaiDoi, maLcn, maPhong, trangThai, chiLayVangMat, tuKhoa]);
+  }, [
+    dsMaDaiDoiKey,
+    dsMaLcnKey,
+    dsMaPhongKey,
+    trangThai,
+    chiLayVangMat,
+    tuKhoa,
+  ]);
 
   return (
     <>
@@ -137,7 +123,7 @@ export function ThreeLevelAttendancePage({ weekId }) {
                 Quân số 3 cấp toàn Tiểu đoàn (Chỉ xem)
               </h2>
               <p className="text-xs text-[var(--text-muted)]">
-                Lọc trực tiếp trên SQL Server theo Đại đội, Lớp chuyên ngành, Phòng ở, Trạng thái và Từ khóa.
+                Lọc đa chọn phân tầng Đại đội → Lớp → Phòng trực tiếp trên SQL Server.
               </p>
             </div>
             <button
@@ -177,45 +163,22 @@ export function ThreeLevelAttendancePage({ weekId }) {
             </div>
           )}
 
-          <div className="mt-4 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
-            <select
-              value={maDaiDoi}
-              onChange={(e) => setMaDaiDoi(e.target.value)}
-              className="glass-input text-xs"
-            >
-              <option value="">Tất cả Đại đội</option>
-              {companies.map((dd) => (
-                <option key={dd.MaDaiDoi} value={dd.MaDaiDoi}>
-                  {dd.TenDaiDoi}
-                </option>
-              ))}
-            </select>
-
-            <select
-              value={maLcn}
-              onChange={(e) => setMaLcn(e.target.value)}
-              className="glass-input text-xs"
-            >
-              <option value="">Tất cả Lớp chuyên ngành</option>
-              {classes.map((l) => (
-                <option key={l.MaLCN} value={l.MaLCN}>
-                  {l.TenLCN}
-                </option>
-              ))}
-            </select>
-
-            <select
-              value={maPhong}
-              onChange={(e) => setMaPhong(e.target.value)}
-              className="glass-input text-xs"
-            >
-              <option value="">Tất cả Phòng ở</option>
-              {rooms.map((p) => (
-                <option key={p.MaPhong} value={p.MaPhong}>
-                  {p.TenPhong}
-                </option>
-              ))}
-            </select>
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            <CascadingUnitFilters
+              daiDoiIds={unitFilters.daiDoiIds}
+              lcnIds={unitFilters.lcnIds}
+              phongIds={unitFilters.phongIds}
+              onChangeFilters={setUnitFilters}
+              hasExtraFilters={
+                Boolean(trangThai || searchInput) || chiLayVangMat
+              }
+              onResetAll={() => {
+                setUnitFilters({ daiDoiIds: [], lcnIds: [], phongIds: [] });
+                setTrangThai("");
+                setChiLayVangMat(false);
+                setSearchInput("");
+              }}
+            />
 
             <select
               value={trangThai}
@@ -223,7 +186,7 @@ export function ThreeLevelAttendancePage({ weekId }) {
                 setTrangThai(e.target.value);
                 if (e.target.value) setChiLayVangMat(false);
               }}
-              className="glass-input text-xs"
+              className="glass-input min-h-[36px] w-auto py-1 text-xs"
             >
               <option value="">Mọi trạng thái</option>
               {ATTENDANCE_STATUSES.map((st) => (
@@ -233,7 +196,7 @@ export function ThreeLevelAttendancePage({ weekId }) {
               ))}
             </select>
 
-            <div className="relative">
+            <div className="relative min-w-[220px] flex-1 max-w-xs">
               <Search
                 aria-hidden="true"
                 className="pointer-events-none absolute top-1/2 left-[14px] h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]"
@@ -243,7 +206,7 @@ export function ThreeLevelAttendancePage({ weekId }) {
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
                 placeholder="Tìm tên, MaHV..."
-                className="glass-input glass-input--with-icon text-xs"
+                className="glass-input glass-input--with-icon min-h-[36px] py-1 text-xs"
               />
             </div>
           </div>
@@ -287,7 +250,7 @@ export function ThreeLevelAttendancePage({ weekId }) {
 
       <StudentDetailDrawer
         maHv={selectedHv}
-        maTuan={weekId}
+        maTuan={currentWeekId}
         onClose={() => setSelectedHv(null)}
       />
     </>
@@ -295,32 +258,50 @@ export function ThreeLevelAttendancePage({ weekId }) {
 }
 
 /** Mục 2 Trợ lý TĐ: 03 tab con Thống kê lỗi Tiểu đoàn */
-export function AssistantStatsPage({ weekId, toast }) {
+export function AssistantStatsPage({ toast }) {
+  const { currentWeekId } = useAuth();
   const [subTab, setSubTab] = useState("company-ranking");
-  const [companies, setCompanies] = useState([]);
-  const [filterDaiDoi, setFilterDaiDoi] = useState("");
+  const [unitFilters, setUnitFilters] = useState({
+    daiDoiIds: [],
+    lcnIds: [],
+    phongIds: [],
+  });
+  const [capChamFilter, setCapChamFilter] = useState("");
+  const [nhomLoiFilter, setNhomLoiFilter] = useState("");
+  const [selectedWeekIds, setSelectedWeekIds] = useState(() =>
+    currentWeekId ? [currentWeekId] : []
+  );
+  const weekFilterInitRef = useRef(Boolean(currentWeekId));
   const [searchInput, setSearchInput] = useState("");
   const tuKhoa = useDebouncedValue(searchInput, 280);
   const [violations, setViolations] = useState([]);
   const [selectedHv, setSelectedHv] = useState(null);
 
   useEffect(() => {
-    const controller = new AbortController();
-    api
-      .getCompanies({ ma_tuan: weekId }, controller.signal)
-      .then((list) => setCompanies(list || []))
-      .catch(() => {});
-    return () => controller.abort();
-  }, [weekId]);
+    if (!weekFilterInitRef.current && currentWeekId) {
+      weekFilterInitRef.current = true;
+      setSelectedWeekIds([currentWeekId]);
+    }
+  }, [currentWeekId]);
+
+  const dsMaTuanKey = selectedWeekIds.join(",");
+  const dsMaDaiDoiKey = unitFilters.daiDoiIds.join(",");
+  const dsMaLcnKey = unitFilters.lcnIds.join(",");
+  const dsMaPhongKey = unitFilters.phongIds.join(",");
 
   useEffect(() => {
-    if (!weekId || subTab !== "all-violations") return;
+    if (subTab !== "all-violations" || (!weekFilterInitRef.current && !currentWeekId))
+      return;
     const controller = new AbortController();
     api
       .getPersonalViolations(
         {
-          ma_tuan: weekId,
-          ma_dai_doi: filterDaiDoi || null,
+          ds_ma_tuan: dsMaTuanKey || null,
+          ds_ma_dai_doi: dsMaDaiDoiKey || null,
+          ds_ma_lcn: dsMaLcnKey || null,
+          ds_ma_phong: dsMaPhongKey || null,
+          cap_cham: capChamFilter || null,
+          nhom_loi: nhomLoiFilter || null,
           tu_khoa: tuKhoa || null,
         },
         controller.signal
@@ -330,7 +311,24 @@ export function AssistantStatsPage({ weekId, toast }) {
         if (err.name !== "AbortError") setViolations([]);
       });
     return () => controller.abort();
-  }, [weekId, subTab, filterDaiDoi, tuKhoa]);
+  }, [
+    subTab,
+    currentWeekId,
+    dsMaTuanKey,
+    dsMaDaiDoiKey,
+    dsMaLcnKey,
+    dsMaPhongKey,
+    capChamFilter,
+    nhomLoiFilter,
+    tuKhoa,
+  ]);
+
+  const drawerWeekId =
+    selectedWeekIds.length === 1 ? selectedWeekIds[0] : currentWeekId;
+  const isDefaultWeeks =
+    currentWeekId &&
+    selectedWeekIds.length === 1 &&
+    selectedWeekIds[0] === currentWeekId;
 
   return (
     <>
@@ -357,35 +355,10 @@ export function AssistantStatsPage({ weekId, toast }) {
           </div>
         </section>
 
-        {subTab === "company-ranking" && (
-          <CompanyRankingView weekId={weekId} canSync toast={toast} />
-        )}
+        {subTab === "company-ranking" && <CompanyRankingView canSync toast={toast} />}
 
         {subTab === "class-ranking" && (
-          <div className="space-y-3">
-            <div className="lg-content-card flex items-center gap-3 p-4">
-              <span className="text-xs font-semibold text-[var(--text-secondary)]">
-                Lọc theo Đại đội:
-              </span>
-              <select
-                value={filterDaiDoi}
-                onChange={(e) => setFilterDaiDoi(e.target.value)}
-                className="glass-input max-w-xs text-xs"
-              >
-                <option value="">Toàn Tiểu đoàn</option>
-                {companies.map((dd) => (
-                  <option key={dd.MaDaiDoi} value={dd.MaDaiDoi}>
-                    {dd.TenDaiDoi}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <ClassRankingView
-              weekId={weekId}
-              maDaiDoi={filterDaiDoi || null}
-              title="Xếp hạng các Lớp chuyên ngành"
-            />
-          </div>
+          <ClassRankingView title="Xếp hạng các Lớp chuyên ngành" />
         )}
 
         {subTab === "all-violations" && (
@@ -396,11 +369,52 @@ export function AssistantStatsPage({ weekId, toast }) {
                   Danh sách lỗi phát sinh toàn Tiểu đoàn ({violations.length})
                 </h3>
                 <p className="text-xs text-[var(--text-muted)]">
-                  Tìm &amp; lọc trực tiếp trên SQL Server; bấm vào tên học viên để xem hồ sơ tuần.
+                  Lọc đa chọn phân tầng &amp; 1 hoặc nhiều tuần trực tiếp trên SQL Server; bấm vào tên học viên để xem hồ sơ tuần.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <div className="relative w-56">
+                <MultiWeekFilter
+                  selectedWeekIds={selectedWeekIds}
+                  currentWeekId={currentWeekId}
+                  onChange={setSelectedWeekIds}
+                />
+                <CascadingUnitFilters
+                  daiDoiIds={unitFilters.daiDoiIds}
+                  lcnIds={unitFilters.lcnIds}
+                  phongIds={unitFilters.phongIds}
+                  onChangeFilters={setUnitFilters}
+                  hasExtraFilters={
+                    Boolean(capChamFilter || nhomLoiFilter || searchInput) ||
+                    !isDefaultWeeks
+                  }
+                  onResetAll={() => {
+                    setUnitFilters({ daiDoiIds: [], lcnIds: [], phongIds: [] });
+                    setCapChamFilter("");
+                    setNhomLoiFilter("");
+                    setSearchInput("");
+                    if (currentWeekId) setSelectedWeekIds([currentWeekId]);
+                  }}
+                />
+                <select
+                  value={capChamFilter}
+                  onChange={(e) => setCapChamFilter(e.target.value)}
+                  className="glass-input min-h-[36px] w-auto py-1 text-xs"
+                >
+                  <option value="">Tất cả cấp chấm</option>
+                  <option value="DaiDoi">Cấp Đại đội</option>
+                  <option value="TieuDoan">Cấp Tiểu đoàn</option>
+                </select>
+                <select
+                  value={nhomLoiFilter}
+                  onChange={(e) => setNhomLoiFilter(e.target.value)}
+                  className="glass-input min-h-[36px] w-auto py-1 text-xs"
+                >
+                  <option value="">Tất cả nhóm lỗi</option>
+                  <option value="ViPham">Kỷ luật &amp; Vi phạm</option>
+                  <option value="NoiVuCaNhan">Nội vụ cá nhân</option>
+                  <option value="NoiVuTapThe">Nội vụ tập thể</option>
+                </select>
+                <div className="relative w-52">
                   <Search
                     aria-hidden="true"
                     className="pointer-events-none absolute top-1/2 left-[14px] h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]"
@@ -413,18 +427,6 @@ export function AssistantStatsPage({ weekId, toast }) {
                     className="glass-input glass-input--with-icon min-h-[36px] py-1 text-xs"
                   />
                 </div>
-                <select
-                  value={filterDaiDoi}
-                  onChange={(e) => setFilterDaiDoi(e.target.value)}
-                  className="glass-input max-w-xs text-xs"
-                >
-                  <option value="">Tất cả Đại đội</option>
-                  {companies.map((dd) => (
-                    <option key={dd.MaDaiDoi} value={dd.MaDaiDoi}>
-                      {dd.TenDaiDoi}
-                    </option>
-                  ))}
-                </select>
               </div>
             </div>
 
@@ -447,7 +449,7 @@ export function AssistantStatsPage({ weekId, toast }) {
                     </span>
                     <div className="mt-0.5 text-[var(--text-muted)]">
                       {vp.TenDaiDoi} • {vp.TenLCN} • {vp.TenLoi} ({vp.TenCapCham}) •{" "}
-                      {formatTimeVi(vp.ThoiGianViPham)}
+                      {vp.TenTuan} • {formatTimeVi(vp.ThoiGianViPham)}
                     </div>
                   </div>
                   <span className="font-bold text-[#A82020] tabular-nums">
@@ -462,7 +464,7 @@ export function AssistantStatsPage({ weekId, toast }) {
 
       <StudentDetailDrawer
         maHv={selectedHv}
-        maTuan={weekId}
+        maTuan={drawerWeekId}
         onClose={() => setSelectedHv(null)}
       />
     </>
@@ -470,7 +472,7 @@ export function AssistantStatsPage({ weekId, toast }) {
 }
 
 /** Mục 3 Trợ lý TĐ: Cảnh báo 04 mức & Nhãn Xanh/Đỏ toàn Tiểu đoàn */
-export function BattalionWarningsAndEvalPage({ weekId }) {
+export function BattalionWarningsAndEvalPage() {
   const [subTab, setSubTab] = useState("warnings");
   return (
     <div className="space-y-4">
@@ -497,36 +499,58 @@ export function BattalionWarningsAndEvalPage({ weekId }) {
       </section>
 
       {subTab === "warnings" ? (
-        <WarningsListView weekId={weekId} title="Cảnh báo 04 mức toàn Tiểu đoàn" />
+        <WarningsListView title="Cảnh báo 04 mức toàn Tiểu đoàn" />
       ) : (
-        <LeaveEvaluationView
-          weekId={weekId}
-          title="Đánh giá Nhãn Xanh/Đỏ toàn Tiểu đoàn"
-        />
+        <LeaveEvaluationView title="Đánh giá Nhãn Xanh/Đỏ toàn Tiểu đoàn" />
       )}
     </div>
   );
 }
 
 /** Mục 2 Thủ trưởng TĐ: 04 tab con Thống kê & Quản lý lỗi cấp TĐ (KHÔNG có form thêm lỗi mới) */
-export function ChiefStatsAndErrorsPage({ user, weekId, toast }) {
+export function ChiefStatsAndErrorsPage({ user, toast }) {
+  const { weeks, currentWeekId } = useAuth();
   const [subTab, setSubTab] = useState("overview");
+  const [lookupWeekId, setLookupWeekId] = useState(currentWeekId);
+  const [lookupUnitFilters, setLookupUnitFilters] = useState({
+    daiDoiIds: [],
+    lcnIds: [],
+    phongIds: [],
+  });
   const [students, setStudents] = useState([]);
   const [searchInput, setSearchInput] = useState("");
   const tuKhoa = useDebouncedValue(searchInput, 280);
   const [selectedHv, setSelectedHv] = useState(null);
 
+  const lookupDsDaiDoi = lookupUnitFilters.daiDoiIds.join(",");
+  const lookupDsLcn = lookupUnitFilters.lcnIds.join(",");
+  const lookupDsPhong = lookupUnitFilters.phongIds.join(",");
+
+  useEffect(() => {
+    if (!lookupWeekId && currentWeekId) {
+      setLookupWeekId(currentWeekId);
+    }
+  }, [lookupWeekId, currentWeekId]);
+
   useEffect(() => {
     if (subTab !== "deep-lookup") return;
     const controller = new AbortController();
     api
-      .getStudents({ tu_khoa: tuKhoa || null }, controller.signal)
+      .getStudents(
+        {
+          ds_ma_dai_doi: lookupDsDaiDoi || null,
+          ds_ma_lcn: lookupDsLcn || null,
+          ds_ma_phong: lookupDsPhong || null,
+          tu_khoa: tuKhoa || null,
+        },
+        controller.signal
+      )
       .then((list) => setStudents(list || []))
       .catch((err) => {
         if (err.name !== "AbortError") setStudents([]);
       });
     return () => controller.abort();
-  }, [subTab, tuKhoa]);
+  }, [subTab, lookupDsDaiDoi, lookupDsLcn, lookupDsPhong, tuKhoa]);
 
   const tabs = [
     { id: "overview", label: "Tổng quan thi đua" },
@@ -558,18 +582,14 @@ export function ChiefStatsAndErrorsPage({ user, weekId, toast }) {
 
         {subTab === "overview" && (
           <div className="space-y-5">
-            <CompanyRankingView weekId={weekId} canSync toast={toast} />
-            <ClassRankingView
-              weekId={weekId}
-              title="Xếp hạng nội bộ các Lớp (tham khảo)"
-            />
+            <CompanyRankingView canSync toast={toast} />
+            <ClassRankingView title="Xếp hạng nội bộ các Lớp (tham khảo)" />
           </div>
         )}
 
         {subTab === "manage-td" && (
           <ViolationRecorderPanel
             user={user}
-            weekId={weekId}
             toast={toast}
             capCham="TieuDoan"
             allowCreate={false}
@@ -588,18 +608,44 @@ export function ChiefStatsAndErrorsPage({ user, weekId, toast }) {
                   Thủ trưởng xem đầy đủ lỗi cả cấp Tiểu đoàn và cấp Đại đội (lỗi cấp Đại đội chỉ xem).
                 </p>
               </div>
-              <div className="relative w-full sm:w-72">
-                <Search
-                  aria-hidden="true"
-                  className="pointer-events-none absolute top-1/2 left-[14px] h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]"
+              <div className="flex flex-wrap items-center gap-2">
+                <SingleWeekSelect
+                  weeks={weeks}
+                  value={lookupWeekId}
+                  onChange={setLookupWeekId}
                 />
-                <input
-                  type="text"
-                  value={searchInput}
-                  onChange={(e) => setSearchInput(e.target.value)}
-                  placeholder="Tìm tên, MaHV, lớp trên SQL..."
-                  className="glass-input glass-input--with-icon"
+                <CascadingUnitFilters
+                  daiDoiIds={lookupUnitFilters.daiDoiIds}
+                  lcnIds={lookupUnitFilters.lcnIds}
+                  phongIds={lookupUnitFilters.phongIds}
+                  onChangeFilters={setLookupUnitFilters}
+                  hasExtraFilters={
+                    Boolean(searchInput) ||
+                    (currentWeekId ? lookupWeekId !== currentWeekId : false)
+                  }
+                  onResetAll={() => {
+                    setLookupUnitFilters({
+                      daiDoiIds: [],
+                      lcnIds: [],
+                      phongIds: [],
+                    });
+                    setSearchInput("");
+                    if (currentWeekId) setLookupWeekId(currentWeekId);
+                  }}
                 />
+                <div className="relative w-full sm:w-64">
+                  <Search
+                    aria-hidden="true"
+                    className="pointer-events-none absolute top-1/2 left-[14px] h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]"
+                  />
+                  <input
+                    type="text"
+                    value={searchInput}
+                    onChange={(e) => setSearchInput(e.target.value)}
+                    placeholder="Tìm tên, MaHV, lớp trên SQL..."
+                    className="glass-input glass-input--with-icon min-h-[36px] py-1 text-xs"
+                  />
+                </div>
               </div>
             </div>
 
@@ -631,30 +677,28 @@ export function ChiefStatsAndErrorsPage({ user, weekId, toast }) {
           </section>
         )}
 
-        {subTab === "warnings-eval" && (
-          <BattalionWarningsAndEvalPage weekId={weekId} />
-        )}
+        {subTab === "warnings-eval" && <BattalionWarningsAndEvalPage />}
       </div>
 
       <StudentDetailDrawer
         maHv={selectedHv}
-        maTuan={weekId}
+        maTuan={lookupWeekId}
         onClose={() => setSelectedHv(null)}
       />
     </>
   );
 }
 
-/** Mục 3 Thủ trưởng TĐ: Cấu hình lệnh tranh thủ (100% lọc trên SQL) */
-export function ChiefLeaveBanConfigPage({
-  weekId,
-  selectedWeek,
-  refreshWeeks,
-  toast,
-}) {
+/** Mục 3 Thủ trưởng TĐ: Cấu hình lịch tuần & lệnh cấm (chọn 1 tuần, khóa cứng tuần đã qua) */
+export function ChiefLeaveBanConfigPage({ refreshWeeks, toast }) {
+  const { weeks, currentWeekId } = useAuth();
+  const toastRef = useRef(toast);
+  toastRef.current = toast;
+  const [configWeekId, setConfigWeekId] = useState(currentWeekId);
+
   const [companies, setCompanies] = useState([]);
   const [companySearch, setCompanySearch] = useState("");
-  const [trangThaiCamFilter, setTrangThaiCamFilter] = useState(null); // null | true | false
+  const [trangThaiCamFilter, setTrangThaiCamFilter] = useState(null);
   const [loadingCompanies, setLoadingCompanies] = useState(false);
 
   const [selectedCompanies, setSelectedCompanies] = useState([]);
@@ -662,6 +706,27 @@ export function ChiefLeaveBanConfigPage({
   const [companyBanReason, setCompanyBanReason] = useState("");
   const [confirmState, setConfirmState] = useState(null);
   const [busy, setBusy] = useState(false);
+
+  // Lịch sử lệnh cấm các Đại đội (chỉ hiện [Tuần ▾], [Đại đội ▾] & Tìm kiếm SQL)
+  const [history, setHistory] = useState([]);
+  const [historyUnit, setHistoryUnit] = useState({
+    daiDoiIds: [],
+    lcnIds: [],
+    phongIds: [],
+  });
+  const [historyWeekIds, setHistoryWeekIds] = useState(() =>
+    currentWeekId ? [currentWeekId] : []
+  );
+  const historyWeekInitRef = useRef(Boolean(currentWeekId));
+  const [historySearchInput, setHistorySearchInput] = useState("");
+  const historySearch = useDebouncedValue(historySearchInput, 280);
+
+  useEffect(() => {
+    if (!historyWeekInitRef.current && currentWeekId) {
+      historyWeekInitRef.current = true;
+      setHistoryWeekIds([currentWeekId]);
+    }
+  }, [currentWeekId]);
 
   // Khối cấp Tiểu đoàn + Tạo tuần mới
   const [weekNote, setWeekNote] = useState("");
@@ -672,20 +737,29 @@ export function ChiefLeaveBanConfigPage({
   const [newLoaiTuan, setNewLoaiTuan] = useState("BinhThuong");
   const [newGhiChu, setNewGhiChu] = useState("");
 
-  const selectedWeekId = selectedWeek?.MaTuan || null;
+  useEffect(() => {
+    if (!configWeekId && currentWeekId) {
+      setConfigWeekId(currentWeekId);
+    }
+  }, [configWeekId, currentWeekId]);
+
+  const selectedWeek = weeks.find((w) => w.MaTuan === configWeekId) || null;
+  const selectedWeekMaTuan = selectedWeek?.MaTuan || null;
   const selectedWeekGhiChu = selectedWeek?.GhiChu || "";
+
   useEffect(() => {
     setWeekNote(selectedWeekGhiChu);
-  }, [selectedWeekId, selectedWeekGhiChu]);
+    setSelectedCompanies([]);
+  }, [selectedWeekMaTuan, selectedWeekGhiChu]);
 
   const loadCompanies = useCallback(
     async (signal) => {
-      if (!weekId) return;
+      if (!configWeekId) return;
       setLoadingCompanies(true);
       try {
         const list = await api.getCompanies(
           {
-            ma_tuan: weekId,
+            ma_tuan: configWeekId,
             trang_thai_cam: trangThaiCamFilter,
             tu_khoa: companySearch || null,
           },
@@ -700,7 +774,30 @@ export function ChiefLeaveBanConfigPage({
         if (!signal?.aborted) setLoadingCompanies(false);
       }
     },
-    [weekId, trangThaiCamFilter, companySearch]
+    [configWeekId, trangThaiCamFilter, companySearch]
+  );
+
+  const historyDsDaiDoiKey = historyUnit.daiDoiIds.join(",");
+  const historyDsTuanKey = historyWeekIds.join(",");
+
+  const loadHistory = useCallback(
+    async (signal) => {
+      if (!historyWeekInitRef.current && !currentWeekId) return;
+      try {
+        const list = await api.getCompanyBanHistory(
+          {
+            ds_ma_dai_doi: historyDsDaiDoiKey || null,
+            ds_ma_tuan: historyDsTuanKey || null,
+            tu_khoa: historySearch || null,
+          },
+          signal
+        );
+        setHistory(list || []);
+      } catch (err) {
+        if (err.name !== "AbortError") setHistory([]);
+      }
+    },
+    [currentWeekId, historyDsDaiDoiKey, historyDsTuanKey, historySearch]
   );
 
   useEffect(() => {
@@ -708,6 +805,12 @@ export function ChiefLeaveBanConfigPage({
     loadCompanies(controller.signal);
     return () => controller.abort();
   }, [loadCompanies]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    loadHistory(controller.signal);
+    return () => controller.abort();
+  }, [loadHistory]);
 
   const handleToggleBattalionBan = async () => {
     if (!selectedWeek) return;
@@ -722,10 +825,10 @@ export function ChiefLeaveBanConfigPage({
         loai_tuan: nextType,
         ghi_chu: weekNote.trim() || null,
       });
-      toast.success(res.ThongBao || "Đã cập nhật trạng thái tuần.");
+      toastRef.current?.success(res.ThongBao || "Đã cập nhật trạng thái tuần.");
       await refreshWeeks();
     } catch (err) {
-      toast.error(err.message);
+      toastRef.current?.error(err.message);
     } finally {
       setBusy(false);
     }
@@ -742,7 +845,7 @@ export function ChiefLeaveBanConfigPage({
         loai_tuan: newLoaiTuan,
         ghi_chu: newGhiChu.trim() || null,
       });
-      toast.success(res.ThongBao || "Đã tạo tuần công tác mới.");
+      toastRef.current?.success(res.ThongBao || "Đã tạo tuần công tác mới.");
       setCreateWeekOpen(false);
       setNewTenTuan("");
       setNewTuNgay("");
@@ -750,7 +853,7 @@ export function ChiefLeaveBanConfigPage({
       setNewGhiChu("");
       await refreshWeeks();
     } catch (err) {
-      toast.error(err.message);
+      toastRef.current?.error(err.message);
     } finally {
       setBusy(false);
     }
@@ -776,23 +879,26 @@ export function ChiefLeaveBanConfigPage({
     try {
       const res = await api.batchManageCompanyBans({
         dai_doi_ids: selectedCompanies,
-        ma_tuan: weekId,
+        ma_tuan: configWeekId,
         hanh_dong: confirmState.action,
         ly_do: confirmState.action === "Bat" ? companyBanReason.trim() : null,
       });
-      toast.success(res.message);
+      toastRef.current?.success(res.message);
       setConfirmState(null);
       setSelectedCompanies([]);
       if (confirmState.action === "Bat") setCompanyBanReason("");
-      await loadCompanies();
+      await Promise.all([loadCompanies(), loadHistory()]);
     } catch (err) {
-      toast.error(err.message);
+      toastRef.current?.error(err.message);
     } finally {
       setBusy(false);
     }
   };
 
   const isBattalionBanned = selectedWeek?.LoaiTuan === "CamTranhThu";
+  const isPastWeek = Boolean(
+    selectedWeek?.DaQua || companies[0]?.TuanDaQua
+  );
 
   return (
     <div className="space-y-5">
@@ -807,6 +913,17 @@ export function ChiefLeaveBanConfigPage({
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <SingleWeekSelect
+              weeks={weeks}
+              value={configWeekId}
+              onChange={setConfigWeekId}
+            />
+            {isPastWeek && (
+              <span className="status-badge status-badge--yellow">
+                <Lock className="h-3 w-3" />
+                Tuần đã kết thúc — chỉ xem
+              </span>
+            )}
             {selectedWeek && (
               <StatusBadge
                 variant={isBattalionBanned ? "red" : "green"}
@@ -832,6 +949,7 @@ export function ChiefLeaveBanConfigPage({
             <input
               type="text"
               maxLength={200}
+              disabled={isPastWeek}
               value={weekNote}
               onChange={(e) => setWeekNote(e.target.value)}
               placeholder="Ví dụ: Tuần diễn tập / trực sẵn sàng chiến đấu..."
@@ -840,11 +958,16 @@ export function ChiefLeaveBanConfigPage({
           </div>
           <button
             type="button"
-            disabled={busy || !selectedWeek}
+            disabled={busy || !selectedWeek || isPastWeek}
             onClick={handleToggleBattalionBan}
             className={isBattalionBanned ? "btn-primary" : "btn-danger"}
           >
-            {isBattalionBanned ? (
+            {isPastWeek ? (
+              <>
+                <Lock className="h-4 w-4" />
+                <span>Tuần đã kết thúc — chỉ xem</span>
+              </>
+            ) : isBattalionBanned ? (
               <>
                 <CheckCircle2 className="h-4 w-4" />
                 <span>Chuyển về Tuần bình thường</span>
@@ -861,38 +984,52 @@ export function ChiefLeaveBanConfigPage({
 
       <MultiSelectList
         title="Cấm / Gỡ lệnh tranh thủ theo nhóm Đại đội"
-        subtitle="Tìm kiếm & lọc trạng thái cấm trên SQL Server; lựa chọn cũ được giữ nguyên."
+        subtitle={
+          isPastWeek
+            ? "Tuần đã kết thúc — chỉ xem trạng thái lịch sử."
+            : "Tìm kiếm & lọc trạng thái cấm trên SQL Server; lựa chọn cũ được giữ nguyên."
+        }
         items={companies}
         selectedIds={selectedCompanies}
         onChangeSelection={setSelectedCompanies}
         getKey={(dd) => dd.MaDaiDoi}
+        isDisabled={(dd) => Boolean(dd.TuanDaQua || selectedWeek?.DaQua)}
+        getDisabledReason={() => "Tuần đã kết thúc — chỉ xem"}
         searchValue={companySearch}
         onSearchChange={setCompanySearch}
         loading={loadingCompanies}
         filterControls={
-          <select
-            value={
-              trangThaiCamFilter === null
-                ? ""
-                : trangThaiCamFilter
-                  ? "true"
-                  : "false"
-            }
-            onChange={(e) => {
-              const v = e.target.value;
-              setTrangThaiCamFilter(v === "" ? null : v === "true");
-            }}
-            className="glass-input min-h-[36px] w-auto py-1 text-xs"
-          >
-            <option value="">Tất cả trạng thái</option>
-            <option value="true">Đang bị cấm riêng</option>
-            <option value="false">Chưa cấm riêng</option>
-          </select>
+          <div className="flex flex-wrap items-center gap-2">
+            <SingleWeekSelect
+              weeks={weeks}
+              value={configWeekId}
+              onChange={setConfigWeekId}
+            />
+            <select
+              value={
+                trangThaiCamFilter === null
+                  ? ""
+                  : trangThaiCamFilter
+                    ? "true"
+                    : "false"
+              }
+              onChange={(e) => {
+                const v = e.target.value;
+                setTrangThaiCamFilter(v === "" ? null : v === "true");
+              }}
+              className="glass-input min-h-[36px] w-auto py-1 text-xs"
+            >
+              <option value="">Tất cả trạng thái</option>
+              <option value="true">Đang bị cấm riêng</option>
+              <option value="false">Chưa cấm riêng</option>
+            </select>
+          </div>
         }
         headerActions={
           <div className="flex flex-wrap items-center gap-2">
             <input
               type="text"
+              disabled={isPastWeek}
               value={companyBanReason}
               onChange={(e) => setCompanyBanReason(e.target.value)}
               placeholder="Nhập lý do cấm chung..."
@@ -902,6 +1039,7 @@ export function ChiefLeaveBanConfigPage({
               type="button"
               disabled={
                 busy ||
+                isPastWeek ||
                 selectedCompanies.length === 0 ||
                 !companyBanReason.trim()
               }
@@ -912,7 +1050,7 @@ export function ChiefLeaveBanConfigPage({
             </button>
             <button
               type="button"
-              disabled={busy || selectedCompanies.length === 0}
+              disabled={busy || isPastWeek || selectedCompanies.length === 0}
               onClick={() => setConfirmState({ action: "Go" })}
               className="btn-glass text-xs"
             >
@@ -941,6 +1079,105 @@ export function ChiefLeaveBanConfigPage({
         )}
       />
 
+      <section className="lg-content-card p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <ShieldCheck className="h-4.5 w-4.5 text-[var(--accent)]" />
+            <h3 className="text-base font-bold text-[var(--text-primary)]">
+              Lịch sử lệnh cấm tranh thủ các Đại đội ({history.length})
+            </h3>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <MultiWeekFilter
+              selectedWeekIds={historyWeekIds}
+              currentWeekId={currentWeekId}
+              onChange={setHistoryWeekIds}
+            />
+            <CascadingUnitFilters
+              daiDoiIds={historyUnit.daiDoiIds}
+              lcnIds={historyUnit.lcnIds}
+              phongIds={historyUnit.phongIds}
+              onChangeFilters={setHistoryUnit}
+              showCompany={true}
+              showClass={false}
+              showRoom={false}
+              hasExtraFilters={Boolean(historySearchInput)}
+              onResetAll={() => {
+                setHistoryUnit({ daiDoiIds: [], lcnIds: [], phongIds: [] });
+                setHistorySearchInput("");
+                if (currentWeekId) setHistoryWeekIds([currentWeekId]);
+              }}
+            />
+            <div className="relative w-56">
+              <Search
+                aria-hidden="true"
+                className="pointer-events-none absolute top-1/2 left-[14px] h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]"
+              />
+              <input
+                type="text"
+                value={historySearchInput}
+                onChange={(e) => setHistorySearchInput(e.target.value)}
+                placeholder="Tìm lý do, Đại đội trên SQL..."
+                className="glass-input glass-input--with-icon min-h-[36px] py-1 text-xs"
+              />
+            </div>
+          </div>
+        </div>
+
+        <div className="mt-3 overflow-x-auto">
+          {history.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-black/10 py-6 text-center text-xs text-[var(--text-muted)]">
+              Chưa có lịch sử lệnh cấm nào phù hợp bộ lọc.
+            </div>
+          ) : (
+            <table className="w-full min-w-[720px] text-left text-xs">
+              <thead>
+                <tr className="border-b border-black/10 text-[var(--text-muted)]">
+                  <th className="py-2 pr-3">Đại đội</th>
+                  <th className="py-2 pr-3">Tuần</th>
+                  <th className="py-2 pr-3">Cấp ban hành</th>
+                  <th className="py-2 pr-3">Người ban hành</th>
+                  <th className="py-2 pr-3">Lý do</th>
+                  <th className="py-2 text-right">Cập nhật</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-black/[0.06]">
+                {history.map((h) => (
+                  <tr key={h.MaCamDD}>
+                    <td className="py-2.5 pr-3 font-semibold text-[var(--text-primary)]">
+                      {h.TenDaiDoi}
+                    </td>
+                    <td className="py-2.5 pr-3 text-[var(--text-secondary)]">
+                      {h.TenTuan}
+                      {h.TuanDaQua && (
+                        <span className="ml-1.5 rounded-full bg-black/[0.07] px-1.5 py-0.5 text-[10px] font-medium text-[var(--text-muted)]">
+                          Đã qua
+                        </span>
+                      )}
+                    </td>
+                    <td className="py-2.5 pr-3">
+                      <StatusBadge
+                        variant={h.CapBanHanh === "TieuDoan" ? "red" : "amber"}
+                        label={h.TenCapBanHanh}
+                      />
+                    </td>
+                    <td className="py-2.5 pr-3 text-[var(--text-secondary)]">
+                      {h.TenNguoiCam}
+                    </td>
+                    <td className="py-2.5 pr-3 text-[var(--text-primary)]">
+                      {h.LyDo}
+                    </td>
+                    <td className="py-2.5 text-right text-[var(--text-muted)] tabular-nums">
+                      {formatTimeVi(h.NgayCapNhat)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      </section>
+
       <ConfirmModal
         open={Boolean(confirmState)}
         onClose={() => !busy && setConfirmState(null)}
@@ -964,7 +1201,7 @@ export function ChiefLeaveBanConfigPage({
         open={createWeekOpen}
         onClose={() => !busy && setCreateWeekOpen(false)}
         title="Tạo tuần công tác mới"
-        subtitle="Khoảng thời gian mới không được chồng lấn với các tuần đã tồn tại."
+        subtitle="Khoảng thời gian mới không được chồng lấn và ngày kết thúc không thuộc quá khứ."
       >
         <form onSubmit={handleCreateWeek} className="space-y-3.5">
           <div>
@@ -977,7 +1214,7 @@ export function ChiefLeaveBanConfigPage({
               maxLength={40}
               value={newTenTuan}
               onChange={(e) => setNewTenTuan(e.target.value)}
-              placeholder="Ví dụ: Tuần 5 (30/11 - 06/12)"
+              placeholder="Ví dụ: Tuần 9 (14/12 - 20/12)"
               className="glass-input"
             />
           </div>
@@ -1056,19 +1293,17 @@ export function ChiefErrorCatalogPage({ toast }) {
   const toastRef = useRef(toast);
   toastRef.current = toast;
   const [items, setItems] = useState([]);
-  const [groupFilter, setGroupFilter] = useState("ALL"); // 'ALL' | 'ViPham' | 'NoiVuCaNhan' | 'NoiVuTapThe'
-  const [laLoiLonFilter, setLaLoiLonFilter] = useState(null); // null | true | false
+  const [groupFilter, setGroupFilter] = useState("ALL");
+  const [laLoiLonFilter, setLaLoiLonFilter] = useState(null);
   const [searchInput, setSearchInput] = useState("");
   const tuKhoa = useDebouncedValue(searchInput, 280);
 
-  // Form thêm mới đúng 4 ô
   const [tenLoi, setTenLoi] = useState("");
   const [nhomLoi, setNhomLoi] = useState("ViPham");
   const [diemTru, setDiemTru] = useState("1.0");
   const [laLoiLon, setLaLoiLon] = useState(false);
   const [creating, setCreating] = useState(false);
 
-  // Modal Sửa & Confirm Xóa
   const [editing, setEditing] = useState(null);
   const [editTen, setEditTen] = useState("");
   const [editNhom, setEditNhom] = useState("ViPham");
@@ -1113,13 +1348,13 @@ export function ChiefErrorCatalogPage({ toast }) {
         diem_tru: Number(diemTru),
         la_loi_lon: laLoiLon,
       });
-      toast.success(res.ThongBao || "Đã ban hành lỗi mới.");
+      toastRef.current?.success(res.ThongBao || "Đã ban hành lỗi mới.");
       setTenLoi("");
       setDiemTru("1.0");
       setLaLoiLon(false);
       await loadCatalog();
     } catch (err) {
-      toast.error(err.message);
+      toastRef.current?.error(err.message);
     } finally {
       setCreating(false);
     }
@@ -1136,11 +1371,11 @@ export function ChiefErrorCatalogPage({ toast }) {
         diem_tru: Number(editDiem),
         la_loi_lon: editLon,
       });
-      toast.success(res.ThongBao || "Đã cập nhật danh mục lỗi.");
+      toastRef.current?.success(res.ThongBao || "Đã cập nhật danh mục lỗi.");
       setEditing(null);
       await loadCatalog();
     } catch (err) {
-      toast.error(err.message);
+      toastRef.current?.error(err.message);
     } finally {
       setBusy(false);
     }
@@ -1151,11 +1386,11 @@ export function ChiefErrorCatalogPage({ toast }) {
     setBusy(true);
     try {
       const res = await api.deleteErrorCatalogItem(confirmDelete.MaLoi);
-      toast.success(res.ThongBao || "Đã xóa lỗi khỏi danh mục.");
+      toastRef.current?.success(res.ThongBao || "Đã xóa lỗi khỏi danh mục.");
       setConfirmDelete(null);
       await loadCatalog();
     } catch (err) {
-      toast.error(err.message);
+      toastRef.current?.error(err.message);
     } finally {
       setBusy(false);
     }

@@ -1,12 +1,25 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Check, Edit3, Lock, Search, Trash2 } from "lucide-react";
+import {
+  Check,
+  ChevronDown,
+  ChevronRight,
+  DoorOpen,
+  Edit3,
+  Lock,
+  Search,
+  Trash2,
+  Users,
+} from "lucide-react";
 import { api } from "../api/client";
+import { useAuth } from "../context/AuthContext";
 import { useDebouncedValue } from "../hooks/useDebouncedValue";
+import CascadingUnitFilters from "./CascadingUnitFilters";
 import ConfirmModal from "./ConfirmModal";
 import GlassModal from "./GlassModal";
 import MultiSelectList from "./MultiSelectList";
 import RoomPreviewCard from "./RoomPreviewCard";
 import StatusBadge from "./StatusBadge";
+import { MultiWeekFilter } from "./WeekFilters";
 
 function formatTimeVi(iso) {
   if (!iso) return "";
@@ -22,11 +35,12 @@ function formatTimeVi(iso) {
 
 /**
  * Panel tái sử dụng cho Trực ban, Chỉ huy Đại đội & Thủ trưởng Tiểu đoàn.
- * 100% tìm kiếm và lọc được đẩy xuống SQL Server (debounce + AbortController).
+ * - Ghi nhận lỗi mới: tự động ghi vào tuần hiện tại theo ngày hệ thống (@MaTuan = null).
+ * - Chế độ chọn HV khi chấm cá nhân hỗ trợ 2 tab: "Xem theo cá nhân" | "Xem theo phòng" (giữ nguyên selectedHVs).
+ * - Nhật ký/Danh sách lỗi: lọc 1 hoặc nhiều tuần qua MultiWeekFilter (ds_ma_tuan) + khóa sửa/xóa khi TuanDaQua / CoTheSua=false / CoTheXoa=false.
  */
 export default function ViolationRecorderPanel({
   user,
-  weekId,
   toast,
   capCham,
   maDaiDoiScope = null,
@@ -35,42 +49,71 @@ export default function ViolationRecorderPanel({
   asDuty = false,
   onAfterMutate,
 }) {
+  const { weeks, currentWeekId, systemToday } = useAuth();
   const toastRef = useRef(toast);
   toastRef.current = toast;
-  const workingDate = user?.NgayLamViec || null;
-  const [subMode, setSubMode] = useState("personal");
+  const workingDate = systemToday?.NgayHienTai || user?.NgayLamViec || null;
 
-  // Server-side lists & search states
+  const [subMode, setSubMode] = useState("personal");
+  // 2 chế độ chọn học viên khi chấm cá nhân: 'person' | 'room'
+  const [hvPickerMode, setHvPickerMode] = useState("person");
+  const [pickerUnit, setPickerUnit] = useState({
+    daiDoiIds: [],
+    lcnIds: [],
+    phongIds: [],
+  });
+
+  // Chế độ Xem theo cá nhân (SQL /api/students)
   const [students, setStudents] = useState([]);
   const [hvSearch, setHvSearch] = useState("");
   const [loadingHVs, setLoadingHVs] = useState(false);
 
+  // Chế độ Xem theo phòng trong Chấm cá nhân (SQL /api/rooms + /api/students?ma_phong=...)
+  const [personalRooms, setPersonalRooms] = useState([]);
+  const [personalRoomSearchInput, setPersonalRoomSearchInput] = useState("");
+  const personalRoomSearch = useDebouncedValue(personalRoomSearchInput, 280);
+  const [loadingPersonalRooms, setLoadingPersonalRooms] = useState(false);
+  const [expandedPersonalRoomIds, setExpandedPersonalRoomIds] = useState([]);
+  const [roomMembersMap, setRoomMembersMap] = useState({});
+
+  // Chế độ Chấm nội vụ phòng (/api/rooms)
   const [rooms, setRooms] = useState([]);
   const [roomSearchInput, setRoomSearchInput] = useState("");
   const roomSearch = useDebouncedValue(roomSearchInput, 280);
   const [onlyMixedRooms, setOnlyMixedRooms] = useState(null); // null | true
   const [loadingRooms, setLoadingRooms] = useState(false);
 
+  // Danh mục lỗi (/api/error-catalog)
   const [errorsList, setErrorsList] = useState([]);
   const [errorSearch, setErrorSearch] = useState("");
-  const [errorGroupFilter, setErrorGroupFilter] = useState("CaNhan"); // 'CaNhan' | 'ViPham' | 'NoiVuCaNhan'
-  const [laLoiLonFilter, setLaLoiLonFilter] = useState(null); // null | true
+  const [errorGroupFilter, setErrorGroupFilter] = useState("CaNhan");
+  const [laLoiLonFilter, setLaLoiLonFilter] = useState(null);
   const [loadingErrors, setLoadingErrors] = useState(false);
 
-  // Full options cache for Edit Modal dropdowns
+  // Dữ liệu dropdown Modal Sửa
   const [editStudents, setEditStudents] = useState([]);
   const [editErrorsPersonal, setEditErrorsPersonal] = useState([]);
   const [editErrorsRoom, setEditErrorsRoom] = useState([]);
 
-  // Selections (preserved across server searches!)
+  // Selections (giữ nguyên khi đổi tab Cá nhân <-> Phòng hoặc đổi bộ lọc)
   const [selectedHVs, setSelectedHVs] = useState([]);
   const [selectedRooms, setSelectedRooms] = useState([]);
   const [selectedErrors, setSelectedErrors] = useState([]);
   const [ghiChu, setGhiChu] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
-  // Nhật ký vi phạm (Cá nhân & Phòng) - Server-side search
+  // Nhật ký / Danh sách lỗi (Cá nhân & Phòng) - MultiWeekFilter & khóa tuần đã qua
   const [logMode, setLogMode] = useState("personal");
+  const [logUnit, setLogUnit] = useState({
+    daiDoiIds: [],
+    lcnIds: [],
+    phongIds: [],
+  });
+  const [logNhomLoi, setLogNhomLoi] = useState("");
+  const [selectedWeekIds, setSelectedWeekIds] = useState(() =>
+    currentWeekId ? [currentWeekId] : []
+  );
+  const weekFilterInitRef = useRef(Boolean(currentWeekId));
   const [logSearchInput, setLogSearchInput] = useState("");
   const logSearch = useDebouncedValue(logSearchInput, 280);
   const [personalLogs, setPersonalLogs] = useState([]);
@@ -87,11 +130,29 @@ export default function ViolationRecorderPanel({
   const [editGhiChu, setEditGhiChu] = useState("");
   const [savingEdit, setSavingEdit] = useState(false);
 
-  // 1. Load static dropdown options for Edit Modal once per scope
+  useEffect(() => {
+    if (!weekFilterInitRef.current && currentWeekId) {
+      weekFilterInitRef.current = true;
+      setSelectedWeekIds([currentWeekId]);
+    }
+  }, [currentWeekId]);
+
+  const pickerDsDaiDoi = pickerUnit.daiDoiIds.join(",");
+  const pickerDsLcn = pickerUnit.lcnIds.join(",");
+  const pickerDsPhong = pickerUnit.phongIds.join(",");
+
+  const logDsDaiDoi = logUnit.daiDoiIds.join(",");
+  const logDsLcn = logUnit.lcnIds.join(",");
+  const logDsPhong = logUnit.phongIds.join(",");
+
+  // 1. Nạp options cho Modal Sửa theo scope Đại đội / Tiểu đoàn
   useEffect(() => {
     const controller = new AbortController();
     Promise.all([
-      api.getStudents({ ma_dai_doi: maDaiDoiScope }, controller.signal),
+      api.getStudents(
+        { ma_dai_doi: maDaiDoiScope, as_duty: asDuty ? 1 : undefined },
+        controller.signal
+      ),
       api.getErrorCatalog(
         { nhom_loi: "CaNhan", bao_gom_nvcn00: false },
         controller.signal
@@ -108,16 +169,24 @@ export default function ViolationRecorderPanel({
       })
       .catch(() => {});
     return () => controller.abort();
-  }, [maDaiDoiScope]);
+  }, [maDaiDoiScope, asDuty]);
 
-  // 2. Server-side Students search
+  // 2A. Chế độ "Xem theo cá nhân": lọc trực tiếp trên SQL Server
   useEffect(() => {
-    if (!allowCreate) return;
+    if (!allowCreate || subMode !== "personal" || hvPickerMode !== "person")
+      return;
     const controller = new AbortController();
     setLoadingHVs(true);
     api
       .getStudents(
-        { ma_dai_doi: maDaiDoiScope, tu_khoa: hvSearch || null },
+        {
+          ma_dai_doi: maDaiDoiScope,
+          ds_ma_dai_doi: pickerDsDaiDoi || null,
+          ds_ma_lcn: pickerDsLcn || null,
+          ds_ma_phong: pickerDsPhong || null,
+          tu_khoa: hvSearch || null,
+          as_duty: asDuty ? 1 : undefined,
+        },
         controller.signal
       )
       .then((data) => setStudents(data || []))
@@ -128,19 +197,113 @@ export default function ViolationRecorderPanel({
         if (!controller.signal.aborted) setLoadingHVs(false);
       });
     return () => controller.abort();
-  }, [allowCreate, maDaiDoiScope, hvSearch]);
+  }, [
+    allowCreate,
+    subMode,
+    hvPickerMode,
+    maDaiDoiScope,
+    pickerDsDaiDoi,
+    pickerDsLcn,
+    pickerDsPhong,
+    hvSearch,
+    asDuty,
+  ]);
 
-  // 3. Server-side Rooms search & Phong ghep filter
+  // 2B. Chế độ "Xem theo phòng" khi chấm cá nhân: gọi /api/rooms với ds_ma_dai_doi, ds_ma_lcn, tu_khoa
   useEffect(() => {
-    if (!allowCreate) return;
+    if (!allowCreate || subMode !== "personal" || hvPickerMode !== "room")
+      return;
+    const controller = new AbortController();
+    setLoadingPersonalRooms(true);
+    api
+      .getRooms(
+        {
+          ma_dai_doi: maDaiDoiScope,
+          ds_ma_dai_doi: pickerDsDaiDoi || null,
+          ds_ma_lcn: pickerDsLcn || null,
+          tu_khoa: personalRoomSearch || null,
+          as_duty: asDuty ? 1 : undefined,
+        },
+        controller.signal
+      )
+      .then((data) => setPersonalRooms(data || []))
+      .catch((err) => {
+        if (err.name !== "AbortError") setPersonalRooms([]);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoadingPersonalRooms(false);
+      });
+    return () => controller.abort();
+  }, [
+    allowCreate,
+    subMode,
+    hvPickerMode,
+    maDaiDoiScope,
+    pickerDsDaiDoi,
+    pickerDsLcn,
+    personalRoomSearch,
+    asDuty,
+  ]);
+
+  const toggleExpandPersonalRoom = async (maPhong) => {
+    const isExpanded = expandedPersonalRoomIds.includes(maPhong);
+    if (isExpanded) {
+      setExpandedPersonalRoomIds((prev) => prev.filter((id) => id !== maPhong));
+      return;
+    }
+    setExpandedPersonalRoomIds((prev) => [...prev, maPhong]);
+    setRoomMembersMap((prev) => ({
+      ...prev,
+      [maPhong]: { loading: true, items: prev[maPhong]?.items || [] },
+    }));
+    try {
+      const list = await api.getStudents({
+        ma_phong: maPhong,
+        as_duty: asDuty ? 1 : undefined,
+      });
+      setRoomMembersMap((prev) => ({
+        ...prev,
+        [maPhong]: { loading: false, items: list || [] },
+      }));
+    } catch {
+      setRoomMembersMap((prev) => ({
+        ...prev,
+        [maPhong]: { loading: false, items: [] },
+      }));
+    }
+  };
+
+  const selectWholeRoom = (maPhong) => {
+    const members = roomMembersMap[maPhong]?.items || [];
+    if (members.length === 0) return;
+    setSelectedHVs((prev) => {
+      const next = new Set(prev);
+      members.forEach((m) => next.add(m.MaHV));
+      return Array.from(next);
+    });
+  };
+
+  const clearWholeRoom = (maPhong) => {
+    const members = roomMembersMap[maPhong]?.items || [];
+    if (members.length === 0) return;
+    const roomIds = new Set(members.map((m) => m.MaHV));
+    setSelectedHVs((prev) => prev.filter((id) => !roomIds.has(id)));
+  };
+
+  // 3. Chế độ "Chấm nội vụ phòng": gọi /api/rooms
+  useEffect(() => {
+    if (!allowCreate || subMode !== "room") return;
     const controller = new AbortController();
     setLoadingRooms(true);
     api
       .getRooms(
         {
           ma_dai_doi: maDaiDoiScope,
+          ds_ma_dai_doi: pickerDsDaiDoi || null,
+          ds_ma_lcn: pickerDsLcn || null,
           chi_lay_phong_ghep: onlyMixedRooms,
           tu_khoa: roomSearch || null,
+          as_duty: asDuty ? 1 : undefined,
         },
         controller.signal
       )
@@ -152,9 +315,18 @@ export default function ViolationRecorderPanel({
         if (!controller.signal.aborted) setLoadingRooms(false);
       });
     return () => controller.abort();
-  }, [allowCreate, maDaiDoiScope, onlyMixedRooms, roomSearch]);
+  }, [
+    allowCreate,
+    subMode,
+    maDaiDoiScope,
+    pickerDsDaiDoi,
+    pickerDsLcn,
+    onlyMixedRooms,
+    roomSearch,
+    asDuty,
+  ]);
 
-  // 4. Server-side Error Catalog filter & search
+  // 4. Danh mục lỗi lọc 100% trên SQL Server
   useEffect(() => {
     if (!allowCreate) return;
     const controller = new AbortController();
@@ -181,16 +353,27 @@ export default function ViolationRecorderPanel({
     return () => controller.abort();
   }, [allowCreate, subMode, errorGroupFilter, laLoiLonFilter, errorSearch]);
 
-  // 5. Server-side Logs query
+  // 5. Nhật ký / Danh sách lỗi (hỗ trợ lọc nhiều tuần với !onlyMyTodayLog)
+  const dsMaTuanKey = selectedWeekIds.join(",");
+
   const loadLogs = useCallback(
     async (signal) => {
-      if (!weekId) return;
+      if (onlyMyTodayLog && !currentWeekId) return;
+      if (!onlyMyTodayLog && !weekFilterInitRef.current && !currentWeekId) return;
       try {
+        const weekQuery = onlyMyTodayLog
+          ? { ma_tuan: currentWeekId }
+          : { ds_ma_tuan: dsMaTuanKey || null };
+
         const [pRows, rRows] = await Promise.all([
           api.getPersonalViolations(
             {
-              ma_tuan: weekId,
+              ...weekQuery,
               ma_dai_doi: maDaiDoiScope,
+              ds_ma_dai_doi: logDsDaiDoi || null,
+              ds_ma_lcn: logDsLcn || null,
+              ds_ma_phong: logDsPhong || null,
+              nhom_loi: logNhomLoi || null,
               cap_cham: capCham,
               ngay_ghi_nhan: onlyMyTodayLog ? workingDate : null,
               chi_lay_loi_goc: true,
@@ -202,8 +385,11 @@ export default function ViolationRecorderPanel({
           ),
           api.getRoomViolations(
             {
-              ma_tuan: weekId,
+              ...weekQuery,
               ma_dai_doi: maDaiDoiScope,
+              ds_ma_dai_doi: logDsDaiDoi || null,
+              ds_ma_lcn: logDsLcn || null,
+              ds_ma_phong: logDsPhong || null,
               cap_cham: capCham,
               ngay_ghi_nhan: onlyMyTodayLog ? workingDate : null,
               chi_cua_toi: onlyMyTodayLog,
@@ -224,8 +410,13 @@ export default function ViolationRecorderPanel({
       }
     },
     [
-      weekId,
+      currentWeekId,
+      dsMaTuanKey,
       maDaiDoiScope,
+      logDsDaiDoi,
+      logDsLcn,
+      logDsPhong,
+      logNhomLoi,
       capCham,
       onlyMyTodayLog,
       workingDate,
@@ -241,18 +432,18 @@ export default function ViolationRecorderPanel({
   }, [loadLogs]);
 
   const handleRecordBatch = async () => {
-    if (!weekId) return;
     setSubmitting(true);
     try {
       if (subMode === "personal") {
+        // Truyền ma_tuan: null để SQL Server tự động ghi vào tuần hiện tại theo GETDATE()
         const res = await api.batchPersonalViolations({
           hv_ids: selectedHVs,
           loi_ids: selectedErrors,
-          ma_tuan: weekId,
+          ma_tuan: null,
           cap_cham: capCham,
           ghi_chu: ghiChu.trim() || null,
         });
-        toast.success(res.message);
+        toastRef.current?.success(res.message);
         setSelectedHVs([]);
         setSelectedErrors([]);
         setGhiChu("");
@@ -260,16 +451,16 @@ export default function ViolationRecorderPanel({
         const res = await api.batchRoomViolations({
           phong_ids: selectedRooms,
           loi_ids: selectedErrors,
-          ma_tuan: weekId,
+          ma_tuan: null,
           cap_cham: capCham,
         });
-        toast.success(res.message);
+        toastRef.current?.success(res.message);
         setSelectedRooms([]);
         setSelectedErrors([]);
       }
       await Promise.all([loadLogs(), onAfterMutate?.()]);
     } catch (err) {
-      toast.error(err.message);
+      toastRef.current?.error(err.message);
     } finally {
       setSubmitting(false);
     }
@@ -304,12 +495,12 @@ export default function ViolationRecorderPanel({
         ids: selectedDeleteIds,
         cap_cham: capCham,
       });
-      toast.success(res.message);
+      toastRef.current?.success(res.message);
       setSelectedDeleteIds([]);
       setConfirmDeleteOpen(false);
       await Promise.all([loadLogs(), onAfterMutate?.()]);
     } catch (err) {
-      toast.error(err.message);
+      toastRef.current?.error(err.message);
     } finally {
       setDeleting(false);
     }
@@ -339,15 +530,54 @@ export default function ViolationRecorderPanel({
           cap_cham: capCham,
         }
       );
-      toast.success(res.ThongBao || "Đã cập nhật bản ghi vi phạm.");
+      toastRef.current?.success(res.ThongBao || "Đã cập nhật bản ghi vi phạm.");
       setEditingRow(null);
       await Promise.all([loadLogs(), onAfterMutate?.()]);
     } catch (err) {
-      toast.error(err.message);
+      toastRef.current?.error(err.message);
     } finally {
       setSavingEdit(false);
     }
   };
+
+  const personPickerFilters = (
+    <CascadingUnitFilters
+      daiDoiIds={pickerUnit.daiDoiIds}
+      lcnIds={pickerUnit.lcnIds}
+      phongIds={pickerUnit.phongIds}
+      onChangeFilters={setPickerUnit}
+      asDuty={asDuty}
+      hasExtraFilters={Boolean(hvSearch)}
+      onResetAll={() => {
+        setPickerUnit({ daiDoiIds: [], lcnIds: [], phongIds: [] });
+        setHvSearch("");
+      }}
+    />
+  );
+
+  const roomPickerFilters = (
+    <CascadingUnitFilters
+      daiDoiIds={pickerUnit.daiDoiIds}
+      lcnIds={pickerUnit.lcnIds}
+      phongIds={pickerUnit.phongIds}
+      onChangeFilters={setPickerUnit}
+      showRoom={false}
+      asDuty={asDuty}
+      hasExtraFilters={Boolean(
+        subMode === "room"
+          ? roomSearchInput || onlyMixedRooms !== null
+          : personalRoomSearchInput
+      )}
+      onResetAll={() => {
+        setPickerUnit({ daiDoiIds: [], lcnIds: [], phongIds: [] });
+        setPersonalRoomSearchInput("");
+        setRoomSearchInput("");
+        setOnlyMixedRooms(null);
+      }}
+    />
+  );
+
+  const selectedHvSet = new Set(selectedHVs);
 
   return (
     <div className="space-y-5">
@@ -357,10 +587,10 @@ export default function ViolationRecorderPanel({
             <div>
               <h3 className="text-base font-bold text-[var(--text-primary)]">
                 Ghi nhận lỗi mới (
-                {capCham === "TieuDoan" ? "Cấp Tiểu đoàn" : "Cấp Đại đội"})
+                {capCham === "TieuDoan" ? "Cấp Tiểu đoàn" : "Cấp Đại đội"} • Tuần hiện tại)
               </h3>
               <p className="text-xs text-[var(--text-muted)]">
-                Tích chọn nhiều đối tượng × nhiều lỗi (giữ nguyên các mục đã chọn khi tìm kiếm trên SQL).
+                Tích chọn nhiều đối tượng × nhiều lỗi (giữ nguyên các mục đã chọn khi tìm kiếm hoặc đổi chế độ xem).
               </p>
             </div>
             <div className="flex items-center gap-2">
@@ -395,37 +625,280 @@ export default function ViolationRecorderPanel({
 
           <div className="grid gap-4 lg:grid-cols-2">
             {subMode === "personal" ? (
-              <MultiSelectList
-                title="Chọn học viên"
-                subtitle="Tìm kiếm trực tiếp trên SQL Server; lựa chọn cũ được giữ nguyên."
-                items={students}
-                selectedIds={selectedHVs}
-                onChangeSelection={setSelectedHVs}
-                getKey={(hv) => hv.MaHV}
-                searchValue={hvSearch}
-                onSearchChange={setHvSearch}
-                loading={loadingHVs}
-                renderItem={(hv) => (
-                  <div className="flex items-center justify-between gap-2">
-                    <div>
-                      <span className="text-sm font-semibold text-[var(--text-primary)]">
-                        {hv.HoTen}
-                      </span>
-                      <span className="ml-1.5 text-xs text-[var(--text-muted)] tabular-nums">
-                        • {hv.MaHV}
-                      </span>
-                      <div className="text-xs text-[var(--text-secondary)]">
-                        {hv.TenLCN} • {hv.TenPhong}
-                      </div>
+              hvPickerMode === "person" ? (
+                <MultiSelectList
+                  title="Chọn học viên"
+                  subtitle="Tìm kiếm trực tiếp trên SQL Server; lựa chọn cũ được giữ nguyên."
+                  items={students}
+                  selectedIds={selectedHVs}
+                  onChangeSelection={setSelectedHVs}
+                  getKey={(hv) => hv.MaHV}
+                  searchValue={hvSearch}
+                  onSearchChange={setHvSearch}
+                  loading={loadingHVs}
+                  filterControls={personPickerFilters}
+                  headerActions={
+                    <div className="flex items-center gap-1 rounded-full bg-black/[0.05] p-1">
+                      <button
+                        type="button"
+                        onClick={() => setHvPickerMode("person")}
+                        className="inline-flex items-center gap-1 rounded-full bg-[var(--accent)] px-2.5 py-1 text-[11px] font-semibold text-white"
+                      >
+                        <Users className="h-3 w-3" />
+                        <span>Xem theo cá nhân</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setHvPickerMode("room")}
+                        className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold text-[var(--text-secondary)] hover:bg-white/70"
+                      >
+                        <DoorOpen className="h-3 w-3" />
+                        <span>Xem theo phòng</span>
+                      </button>
                     </div>
-                    <StatusBadge
-                      variant={hv.DangCoMat ? "green" : "yellow"}
-                      label={hv.TrangThai}
-                    />
+                  }
+                  renderItem={(hv) => (
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <span className="text-sm font-semibold text-[var(--text-primary)]">
+                          {hv.HoTen}
+                        </span>
+                        <span className="ml-1.5 text-xs text-[var(--text-muted)] tabular-nums">
+                          • {hv.MaHV}
+                        </span>
+                        <div className="text-xs text-[var(--text-secondary)]">
+                          {hv.TenLCN} • {hv.TenPhong}
+                        </div>
+                      </div>
+                      <StatusBadge
+                        variant={hv.DangCoMat ? "green" : "yellow"}
+                        label={hv.TrangThai}
+                      />
+                    </div>
+                  )}
+                />
+              ) : (
+                /* Chế độ Xem theo phòng trong Chấm cá nhân */
+                <section className="lg-content-card flex flex-col p-4 sm:p-5">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <h3 className="text-base font-bold text-[var(--text-primary)]">
+                          Chọn học viên theo phòng
+                        </h3>
+                        <span className="rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-xs font-semibold text-[var(--accent)] tabular-nums">
+                          Đã chọn {selectedHVs.length}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+                        Mở phòng để xem học viên từ SQL và chọn lẻ hoặc chọn cả phòng.
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <div className="flex items-center gap-1 rounded-full bg-black/[0.05] p-1">
+                        <button
+                          type="button"
+                          onClick={() => setHvPickerMode("person")}
+                          className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold text-[var(--text-secondary)] hover:bg-white/70"
+                        >
+                          <Users className="h-3 w-3" />
+                          <span>Xem theo cá nhân</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setHvPickerMode("room")}
+                          className="inline-flex items-center gap-1 rounded-full bg-[var(--accent)] px-2.5 py-1 text-[11px] font-semibold text-white"
+                        >
+                          <DoorOpen className="h-3 w-3" />
+                          <span>Xem theo phòng</span>
+                        </button>
+                      </div>
+                      {selectedHVs.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setSelectedHVs([])}
+                          className="btn-glass text-xs"
+                        >
+                          Bỏ chọn tất cả
+                        </button>
+                      )}
+                    </div>
                   </div>
-                )}
-              />
+
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    {roomPickerFilters}
+                    <div className="relative min-w-[200px] flex-1">
+                      <Search
+                        aria-hidden="true"
+                        className="pointer-events-none absolute top-1/2 left-[14px] h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]"
+                      />
+                      <input
+                        type="text"
+                        value={personalRoomSearchInput}
+                        onChange={(e) => setPersonalRoomSearchInput(e.target.value)}
+                        placeholder="Tìm tên phòng hoặc tên/MaHV trong phòng..."
+                        className="glass-input glass-input--with-icon min-h-[36px] py-1 text-xs"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="mt-3 max-h-[430px] space-y-2 overflow-y-auto pr-1">
+                    {loadingPersonalRooms ? (
+                      <div className="rounded-2xl border border-dashed border-black/10 py-8 text-center text-xs text-[var(--text-muted)]">
+                        Đang tìm kiếm phòng trên SQL Server...
+                      </div>
+                    ) : personalRooms.length === 0 ? (
+                      <div className="rounded-2xl border border-dashed border-black/10 py-8 text-center text-xs text-[var(--text-muted)]">
+                        Không tìm thấy phòng phù hợp.
+                      </div>
+                    ) : (
+                      personalRooms.map((room) => {
+                        const expanded = expandedPersonalRoomIds.includes(
+                          room.MaPhong
+                        );
+                        const memberEntry = roomMembersMap[room.MaPhong];
+                        const members = memberEntry?.items || [];
+
+                        return (
+                          <div
+                            key={room.MaPhong}
+                            className="rounded-2xl border border-black/[0.08] bg-white/95"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5">
+                              <button
+                                type="button"
+                                onClick={() => toggleExpandPersonalRoom(room.MaPhong)}
+                                className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                              >
+                                {expanded ? (
+                                  <ChevronDown className="h-4 w-4 shrink-0 text-[var(--accent)]" />
+                                ) : (
+                                  <ChevronRight className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
+                                )}
+                                <div className="min-w-0">
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <span className="text-sm font-semibold text-[var(--text-primary)]">
+                                      {room.TenPhong}
+                                    </span>
+                                    {room.LaPhongGhep && (
+                                      <span className="status-badge status-badge--yellow">
+                                        Phòng ghép
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="text-xs text-[var(--text-muted)] tabular-nums">
+                                    {room.TenDaiDoi} • Có mặt {room.SoCoMat}/
+                                    {room.TongQuanSo}
+                                  </div>
+                                </div>
+                              </button>
+
+                              {expanded && members.length > 0 && (
+                                <div className="flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => selectWholeRoom(room.MaPhong)}
+                                    className="rounded-full bg-[var(--accent-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--accent)] hover:opacity-90"
+                                  >
+                                    Chọn cả phòng
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => clearWholeRoom(room.MaPhong)}
+                                    className="rounded-full bg-black/[0.05] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-secondary)] hover:bg-black/[0.09]"
+                                  >
+                                    Bỏ chọn phòng
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+
+                            {expanded && (
+                              <div className="border-t border-black/[0.06] bg-black/[0.015] px-3.5 py-2.5">
+                                {memberEntry?.loading ? (
+                                  <div className="py-2 text-xs text-[var(--text-muted)]">
+                                    Đang tải học viên trong phòng từ SQL...
+                                  </div>
+                                ) : members.length === 0 ? (
+                                  <div className="py-2 text-xs text-[var(--text-muted)]">
+                                    Phòng hiện chưa có học viên.
+                                  </div>
+                                ) : (
+                                  <div className="space-y-1.5">
+                                    {members.map((hv) => {
+                                      const checked = selectedHvSet.has(hv.MaHV);
+                                      return (
+                                        <div
+                                          key={hv.MaHV}
+                                          role="checkbox"
+                                          aria-checked={checked}
+                                          tabIndex={0}
+                                          onClick={() =>
+                                            setSelectedHVs((prev) =>
+                                              prev.includes(hv.MaHV)
+                                                ? prev.filter((id) => id !== hv.MaHV)
+                                                : [...prev, hv.MaHV]
+                                            )
+                                          }
+                                          onKeyDown={(e) => {
+                                            if (e.key === " " || e.key === "Enter") {
+                                              e.preventDefault();
+                                              setSelectedHVs((prev) =>
+                                                prev.includes(hv.MaHV)
+                                                  ? prev.filter((id) => id !== hv.MaHV)
+                                                  : [...prev, hv.MaHV]
+                                              );
+                                            }
+                                          }}
+                                          className={`flex cursor-pointer items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs transition ${
+                                            checked
+                                              ? "border-[var(--accent)] bg-[var(--accent-soft)]"
+                                              : "border-black/[0.06] bg-white hover:border-[var(--accent-ring)]"
+                                          }`}
+                                        >
+                                          <div className="flex items-center gap-2.5">
+                                            <span
+                                              className={`flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-md border ${
+                                                checked
+                                                  ? "border-[var(--accent)] bg-[var(--accent)] text-white"
+                                                  : "border-black/25 bg-white"
+                                              }`}
+                                            >
+                                              {checked && <Check className="h-3 w-3" />}
+                                            </span>
+                                            <div>
+                                              <span className="font-semibold text-[var(--text-primary)]">
+                                                {hv.HoTen}
+                                              </span>
+                                              <span className="ml-1.5 text-[var(--text-muted)] tabular-nums">
+                                                • {hv.MaHV}
+                                              </span>
+                                              <div className="text-[11px] text-[var(--text-muted)]">
+                                                {hv.TenLCN}
+                                              </div>
+                                            </div>
+                                          </div>
+                                          <StatusBadge
+                                            variant={hv.DangCoMat ? "green" : "yellow"}
+                                            label={hv.TrangThai}
+                                          />
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                </section>
+              )
             ) : (
+              /* Chấm nội vụ tập thể phòng */
               <section className="lg-content-card flex flex-col p-4 sm:p-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
@@ -441,7 +914,8 @@ export default function ViolationRecorderPanel({
                       Tìm phòng &amp; lọc phòng ghép trên SQL Server; bấm &quot;Xem thành viên&quot; để kiểm tra liên đới.
                     </p>
                   </div>
-                  <div className="flex flex-wrap gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {roomPickerFilters}
                     <button
                       type="button"
                       onClick={() =>
@@ -650,15 +1124,51 @@ export default function ViolationRecorderPanel({
                 ? "Nhật ký kíp trực hôm nay"
                 : `Danh sách lỗi ${
                     capCham === "TieuDoan" ? "Cấp Tiểu đoàn" : "Cấp Đại đội"
-                  } trong tuần`}
+                  }`}
             </h3>
             <p className="text-xs text-[var(--text-muted)]">
-              Các dòng không thuộc quyền sửa/xóa hoặc đã gắn án phạt sẽ tự động khóa checkbox.
+              Các lỗi thuộc tuần đã qua, sai thẩm quyền hoặc đã gắn án phạt sẽ tự động khóa checkbox &amp; nút Sửa.
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <div className="relative w-56">
+            {!onlyMyTodayLog && (
+              <MultiWeekFilter
+                weeks={weeks}
+                selectedWeekIds={selectedWeekIds}
+                currentWeekId={currentWeekId}
+                onChange={setSelectedWeekIds}
+              />
+            )}
+            <CascadingUnitFilters
+              daiDoiIds={logUnit.daiDoiIds}
+              lcnIds={logUnit.lcnIds}
+              phongIds={logUnit.phongIds}
+              onChangeFilters={setLogUnit}
+              asDuty={asDuty}
+              hasExtraFilters={Boolean(logSearchInput || logNhomLoi)}
+              onResetAll={() => {
+                setLogUnit({ daiDoiIds: [], lcnIds: [], phongIds: [] });
+                setLogNhomLoi("");
+                setLogSearchInput("");
+                if (!onlyMyTodayLog && currentWeekId) {
+                  setSelectedWeekIds([currentWeekId]);
+                }
+              }}
+            />
+            {logMode === "personal" && (
+              <select
+                value={logNhomLoi}
+                onChange={(e) => setLogNhomLoi(e.target.value)}
+                className="glass-input min-h-[36px] w-auto py-1 text-xs"
+              >
+                <option value="">Tất cả nhóm lỗi</option>
+                <option value="ViPham">Kỷ luật &amp; Vi phạm</option>
+                <option value="NoiVuCaNhan">Nội vụ cá nhân</option>
+              </select>
+            )}
+
+            <div className="relative w-52">
               <Search
                 aria-hidden="true"
                 className="pointer-events-none absolute top-1/2 left-[14px] h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]"
@@ -714,11 +1224,11 @@ export default function ViolationRecorderPanel({
               Chưa có bản ghi vi phạm nào phù hợp bộ lọc.
             </div>
           ) : (
-            <table className="w-full min-w-[760px] text-left text-xs">
+            <table className="w-full min-w-[820px] text-left text-xs">
               <thead>
                 <tr className="border-b border-black/10 text-[var(--text-muted)]">
                   <th className="w-10 py-2.5 pr-2">Chọn</th>
-                  <th className="py-2.5 pr-3">Thời gian</th>
+                  <th className="py-2.5 pr-3">Thời gian &amp; Tuần</th>
                   <th className="py-2.5 pr-3">
                     {logMode === "personal" ? "Học viên" : "Phòng ở"}
                   </th>
@@ -732,8 +1242,9 @@ export default function ViolationRecorderPanel({
               <tbody className="divide-y divide-black/[0.06]">
                 {activeLogList.map((row) => {
                   const id = row[activeKeyField];
-                  const canDel = Boolean(row.CoTheXoa);
-                  const canEdit = Boolean(row.CoTheSua);
+                  const pastWeek = Boolean(row.TuanDaQua);
+                  const canDel = !pastWeek && Boolean(row.CoTheXoa);
+                  const canEdit = !pastWeek && Boolean(row.CoTheSua);
                   const checked = selectedDeleteIds.includes(id);
 
                   return (
@@ -751,9 +1262,11 @@ export default function ViolationRecorderPanel({
                             );
                           }}
                           title={
-                            canDel
-                              ? "Chọn để xóa"
-                              : "Không thể xóa (sai quyền, hết kíp hoặc đã gắn án phạt)"
+                            pastWeek
+                              ? "Tuần đã kết thúc — chỉ xem"
+                              : canDel
+                                ? "Chọn để xóa"
+                                : "Không thể xóa (sai quyền, hết kíp hoặc đã gắn án phạt)"
                           }
                           className={`flex h-5 w-5 items-center justify-center rounded-md border ${
                             !canDel
@@ -771,11 +1284,21 @@ export default function ViolationRecorderPanel({
                         </button>
                       </td>
                       <td className="py-2.5 pr-3 text-[var(--text-secondary)] tabular-nums">
-                        {formatTimeVi(
-                          logMode === "personal"
-                            ? row.ThoiGianViPham
-                            : row.ThoiGianCham
-                        )}
+                        <div>
+                          {formatTimeVi(
+                            logMode === "personal"
+                              ? row.ThoiGianViPham
+                              : row.ThoiGianCham
+                          )}
+                        </div>
+                        <div className="mt-0.5 flex items-center gap-1 text-[11px] text-[var(--text-muted)]">
+                          <span>{row.TenTuan}</span>
+                          {pastWeek && (
+                            <span className="rounded-full bg-black/[0.07] px-1.5 py-0.5 text-[10px]">
+                              Đã qua
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="py-2.5 pr-3">
                         {logMode === "personal" ? (
@@ -824,10 +1347,21 @@ export default function ViolationRecorderPanel({
                         <button
                           type="button"
                           disabled={!canEdit}
+                          title={
+                            pastWeek
+                              ? "Tuần đã kết thúc — chỉ xem"
+                              : canEdit
+                                ? "Chỉnh sửa"
+                                : "Không đủ quyền chỉnh sửa"
+                          }
                           onClick={() => openEditModal(row, logMode)}
                           className="btn-glass min-h-[30px] px-2.5 text-[11px]"
                         >
-                          <Edit3 className="h-3 w-3" />
+                          {!canEdit ? (
+                            <Lock className="h-3 w-3" />
+                          ) : (
+                            <Edit3 className="h-3 w-3" />
+                          )}
                           <span>Sửa</span>
                         </button>
                       </td>

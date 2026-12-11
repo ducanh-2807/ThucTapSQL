@@ -10,23 +10,34 @@ import { api } from "../api/client";
 
 const AuthContext = createContext(null);
 
+function saveTabSession(token, userObj) {
+  if (token) {
+    window.sessionStorage.setItem("qlrl_token", token);
+  }
+  if (userObj) {
+    window.sessionStorage.setItem("qlrl_user", JSON.stringify(userObj));
+  }
+}
+
+function clearTabSession() {
+  window.sessionStorage.removeItem("qlrl_token");
+  window.sessionStorage.removeItem("qlrl_user");
+}
+
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
   const [weeks, setWeeks] = useState([]);
-  const [selectedWeekId, setSelectedWeekId] = useState(null);
+  const [systemToday, setSystemToday] = useState(null);
 
-  const loadWeeks = useCallback(async (workingDate) => {
+  const loadSystemAndWeeks = useCallback(async () => {
     try {
-      const list = await api.getWeeks(workingDate);
-      setWeeks(list || []);
-      if (list && list.length > 0) {
-        const current = list.find((w) => w.LaTuanHienTai) || list[0];
-        setSelectedWeekId((prev) => {
-          if (prev && list.some((w) => w.MaTuan === prev)) return prev;
-          return current.MaTuan;
-        });
-      }
+      const [todayInfo, weekList] = await Promise.all([
+        api.getSystemToday().catch(() => null),
+        api.getWeeks({}).catch(() => []),
+      ]);
+      setSystemToday(todayInfo);
+      setWeeks(weekList || []);
     } catch {
       setWeeks([]);
     }
@@ -34,63 +45,77 @@ export function AuthProvider({ children }) {
 
   const bootstrap = useCallback(async () => {
     setLoading(true);
+    // Dọn token localStorage cũ (nếu có từ phiên bản v2) để mỗi tab hoàn toàn độc lập
+    window.localStorage.removeItem("qlrl_token");
+
+    const tabToken = window.sessionStorage.getItem("qlrl_token");
+    if (!tabToken) {
+      clearTabSession();
+      setUser(null);
+      setWeeks([]);
+      setLoading(false);
+      return;
+    }
+
     try {
       const me = await api.me();
+      saveTabSession(tabToken, me);
       setUser(me);
-      await loadWeeks(me.NgayLamViec);
+      await loadSystemAndWeeks();
     } catch {
-      window.localStorage.removeItem("qlrl_token");
+      clearTabSession();
       setUser(null);
       setWeeks([]);
     } finally {
       setLoading(false);
     }
-  }, [loadWeeks]);
+  }, [loadSystemAndWeeks]);
 
   useEffect(() => {
     bootstrap();
   }, [bootstrap]);
 
   const login = useCallback(
-    async ({ tenDangNhap, matKhau, ngayHienTai }) => {
+    async ({ tenDangNhap, matKhau }) => {
       const res = await api.login({
         ten_dang_nhap: tenDangNhap,
         mat_khau: matKhau,
-        ngay_hien_tai: ngayHienTai || null,
       });
       if (res.access_token) {
-        window.localStorage.setItem("qlrl_token", res.access_token);
+        saveTabSession(res.access_token, res.user);
       }
       setUser(res.user);
-      setSelectedWeekId(null);
-      await loadWeeks(res.user?.NgayLamViec);
+      if (res.system_today) {
+        setSystemToday(res.system_today);
+      }
+      await loadSystemAndWeeks();
       return res.user;
     },
-    [loadWeeks]
+    [loadSystemAndWeeks]
   );
 
   const logout = useCallback(async () => {
     try {
       await api.logout();
     } catch {
-      // ignore logout error
+      // ignore logout network error
     } finally {
-      window.localStorage.removeItem("qlrl_token");
+      clearTabSession();
       setUser(null);
       setWeeks([]);
-      setSelectedWeekId(null);
+      setSystemToday(null);
     }
   }, []);
 
-  const workingDate = user?.NgayLamViec || null;
-  const refreshWeeks = useCallback(
-    () => loadWeeks(workingDate),
-    [loadWeeks, workingDate]
-  );
+  const currentWeekId = useMemo(() => {
+    if (systemToday?.MaTuanHienTai) return Number(systemToday.MaTuanHienTai);
+    const current = weeks.find((w) => w.LaTuanHienTai) || weeks[0];
+    return current ? current.MaTuan : null;
+  }, [systemToday?.MaTuanHienTai, weeks]);
 
-  const selectedWeek = useMemo(
-    () => weeks.find((w) => w.MaTuan === selectedWeekId) || null,
-    [weeks, selectedWeekId]
+  const currentWeek = useMemo(
+    () => weeks.find((w) => w.MaTuan === currentWeekId) || null,
+    [weeks, currentWeekId]
   );
 
   const value = useMemo(
@@ -98,10 +123,10 @@ export function AuthProvider({ children }) {
       user,
       loading,
       weeks,
-      selectedWeekId,
-      selectedWeek,
-      setSelectedWeekId,
-      refreshWeeks,
+      systemToday,
+      currentWeekId,
+      currentWeek,
+      refreshWeeks: loadSystemAndWeeks,
       login,
       logout,
     }),
@@ -109,9 +134,10 @@ export function AuthProvider({ children }) {
       user,
       loading,
       weeks,
-      selectedWeekId,
-      selectedWeek,
-      refreshWeeks,
+      systemToday,
+      currentWeekId,
+      currentWeek,
+      loadSystemAndWeeks,
       login,
       logout,
     ]

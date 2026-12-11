@@ -6,7 +6,12 @@ from typing import Any, Dict, List, Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import AliasChoices, BaseModel, Field
 
-from backend.auth import UserSession, get_current_user, resolve_view_role
+from backend.auth import (
+    UserSession,
+    apply_role_ceilings,
+    get_current_user,
+    resolve_view_role,
+)
 from backend.db import exec_batch_transaction, exec_sp_read, exec_sp_write
 
 router = APIRouter(prefix="/api/violations", tags=["Chấm nội vụ & Nhật ký kíp trực"])
@@ -23,8 +28,8 @@ class BatchPersonalViolationRequest(BaseModel):
         min_length=1,
         validation_alias=AliasChoices("loi_ids", "MaLois"),
     )
-    ma_tuan: int = Field(
-        ...,
+    ma_tuan: Optional[int] = Field(
+        default=None,
         validation_alias=AliasChoices("ma_tuan", "MaTuan"),
     )
     cap_cham: Literal["DaiDoi", "TieuDoan"] = Field(
@@ -58,8 +63,8 @@ class BatchRoomViolationRequest(BaseModel):
         min_length=1,
         validation_alias=AliasChoices("loi_ids", "MaLois"),
     )
-    ma_tuan: int = Field(
-        ...,
+    ma_tuan: Optional[int] = Field(
+        default=None,
         validation_alias=AliasChoices("ma_tuan", "MaTuan"),
     )
     cap_cham: Literal["DaiDoi", "TieuDoan"] = Field(
@@ -142,7 +147,7 @@ def batch_record_personal_violations(
             detail="Vui lòng chọn ít nhất một học viên và một mã lỗi.",
         )
 
-    thoi_gian = payload.thoi_gian or _default_record_time(user)
+    thoi_gian = payload.thoi_gian
     operations = [
         (
             "sp_GhiNhanViPhamCaNhan",
@@ -164,7 +169,7 @@ def batch_record_personal_violations(
     session_ctx = (
         resolve_view_role(user, payload.cap_cham, as_duty=True),
         user.actor_id,
-        user.NgayLamViec,
+        None,
     )
     results = exec_batch_transaction(operations, session_ctx=session_ctx)
     created = [res[0] for res in results if res]
@@ -189,7 +194,7 @@ def batch_record_room_violations(
             detail="Vui lòng chọn ít nhất một phòng và một mã lỗi phòng.",
         )
 
-    thoi_gian = payload.thoi_gian or _default_record_time(user)
+    thoi_gian = payload.thoi_gian
     operations = [
         (
             "sp_GhiNhanViPhamPhong",
@@ -210,7 +215,7 @@ def batch_record_room_violations(
     session_ctx = (
         resolve_view_role(user, payload.cap_cham, as_duty=True),
         user.actor_id,
-        user.NgayLamViec,
+        None,
     )
     results = exec_batch_transaction(operations, session_ctx=session_ctx)
     created = [res[0] for res in results if res]
@@ -231,7 +236,7 @@ def update_violation(
     session_ctx = (
         resolve_view_role(user, payload.cap_cham, as_duty=True),
         user.actor_id,
-        user.NgayLamViec,
+        None,
     )
     rows = exec_sp_write(
         "sp_SuaViPhamTrongKipTruc",
@@ -242,7 +247,7 @@ def update_violation(
             "MaLoiMoi": payload.ma_loi_moi,
             "GhiChuMoi": payload.ghi_chu_moi,
             "NguoiThaoTac": user.actor_id,
-            "NgayHienTai": user.ngay_lam_viec_date,
+            "NgayHienTai": None,
         },
         session_ctx=session_ctx,
     )
@@ -259,7 +264,7 @@ def delete_violation(
     session_ctx = (
         resolve_view_role(user, cap_cham, as_duty=True),
         user.actor_id,
-        user.NgayLamViec,
+        None,
     )
     rows = exec_sp_write(
         "sp_XoaViPhamTrongKipTruc",
@@ -267,7 +272,7 @@ def delete_violation(
             "LoaiBang": loai_bang,
             "MaBanGhi": ma_ban_ghi,
             "NguoiThaoTac": user.actor_id,
-            "NgayHienTai": user.ngay_lam_viec_date,
+            "NgayHienTai": None,
         },
         session_ctx=session_ctx,
     )
@@ -310,7 +315,7 @@ def batch_delete_violations(
                 "LoaiBang": item.loai_bang,
                 "MaBanGhi": item.ma_ban_ghi,
                 "NguoiThaoTac": user.actor_id,
-                "NgayHienTai": user.ngay_lam_viec_date,
+                "NgayHienTai": None,
             },
         )
         for item in unique_targets
@@ -318,7 +323,7 @@ def batch_delete_violations(
     session_ctx = (
         resolve_view_role(user, payload.cap_cham, as_duty=True),
         user.actor_id,
-        user.NgayLamViec,
+        None,
     )
     exec_batch_transaction(operations, session_ctx=session_ctx)
     return {
@@ -330,9 +335,13 @@ def batch_delete_violations(
 @router.get("/personal")
 def list_personal_violations(
     ma_tuan: Optional[int] = Query(default=None),
+    ds_ma_tuan: Optional[str] = Query(default=None),
     ma_dai_doi: Optional[str] = Query(default=None),
+    ds_ma_dai_doi: Optional[str] = Query(default=None),
     ma_lcn: Optional[str] = Query(default=None),
+    ds_ma_lcn: Optional[str] = Query(default=None),
     ma_phong: Optional[str] = Query(default=None),
+    ds_ma_phong: Optional[str] = Query(default=None),
     ma_hv: Optional[str] = Query(default=None),
     cap_cham: Optional[str] = Query(default=None),
     nhom_loi: Optional[str] = Query(default=None),
@@ -344,15 +353,33 @@ def list_personal_violations(
     as_duty: bool = Query(default=False),
     user: UserSession = Depends(get_current_user),
 ) -> List[Dict[str, Any]]:
+    effective_as_duty = as_duty or chi_cua_toi
     effective_recorder = user.actor_id if chi_cua_toi else nguoi_ghi_nhan
+    scoped = apply_role_ceilings(
+        user,
+        ma_dai_doi=ma_dai_doi,
+        ds_ma_dai_doi=ds_ma_dai_doi,
+        ma_lcn=ma_lcn,
+        ds_ma_lcn=ds_ma_lcn,
+        ma_phong=ma_phong,
+        ds_ma_phong=ds_ma_phong,
+        ma_hv=ma_hv,
+        as_duty=effective_as_duty,
+        cap_cham=cap_cham,
+        lock_self_student=(user.VaiTroThucTe == "HocVien" and not effective_as_duty and not user.CapTrucBanHomNay),
+    )
     return exec_sp_read(
         "sp_Web_LayChiTietViPhamCaNhan",
         {
             "MaTuan": ma_tuan,
-            "MaDaiDoi": ma_dai_doi,
-            "MaLCN": ma_lcn,
-            "MaPhong": ma_phong,
-            "MaHV": ma_hv,
+            "DsMaTuan": ds_ma_tuan,
+            "MaDaiDoi": scoped["ma_dai_doi"],
+            "DsMaDaiDoi": scoped["ds_ma_dai_doi"],
+            "MaLCN": scoped["ma_lcn"],
+            "DsMaLCN": scoped["ds_ma_lcn"],
+            "MaPhong": scoped["ma_phong"],
+            "DsMaPhong": scoped["ds_ma_phong"],
+            "MaHV": scoped["ma_hv"],
             "CapCham": cap_cham,
             "NhomLoi": nhom_loi,
             "NguoiGhiNhan": effective_recorder,
@@ -360,8 +387,8 @@ def list_personal_violations(
             "ChiLayLoiGoc": 1 if chi_lay_loi_goc else 0,
             "TuKhoa": tu_khoa,
             "NguoiXem": user.actor_id,
-            "VaiTroXem": resolve_view_role(user, cap_cham, as_duty=as_duty or chi_cua_toi),
-            "NgayHienTai": user.ngay_lam_viec_date,
+            "VaiTroXem": resolve_view_role(user, cap_cham, as_duty=effective_as_duty),
+            "NgayHienTai": None,
         },
     )
 
@@ -370,8 +397,13 @@ def list_personal_violations(
 @router.get("/rooms")
 def list_room_violations(
     ma_tuan: Optional[int] = Query(default=None),
+    ds_ma_tuan: Optional[str] = Query(default=None),
     ma_dai_doi: Optional[str] = Query(default=None),
+    ds_ma_dai_doi: Optional[str] = Query(default=None),
+    ma_lcn: Optional[str] = Query(default=None),
+    ds_ma_lcn: Optional[str] = Query(default=None),
     ma_phong: Optional[str] = Query(default=None),
+    ds_ma_phong: Optional[str] = Query(default=None),
     cap_cham: Optional[str] = Query(default=None),
     nguoi_ghi_nhan: Optional[str] = Query(default=None),
     ngay_ghi_nhan: Optional[date] = Query(default=None),
@@ -380,20 +412,37 @@ def list_room_violations(
     as_duty: bool = Query(default=False),
     user: UserSession = Depends(get_current_user),
 ) -> List[Dict[str, Any]]:
+    effective_as_duty = as_duty or chi_cua_toi
     effective_recorder = user.actor_id if chi_cua_toi else nguoi_ghi_nhan
+    scoped = apply_role_ceilings(
+        user,
+        ma_dai_doi=ma_dai_doi,
+        ds_ma_dai_doi=ds_ma_dai_doi,
+        ma_lcn=ma_lcn,
+        ds_ma_lcn=ds_ma_lcn,
+        ma_phong=ma_phong,
+        ds_ma_phong=ds_ma_phong,
+        as_duty=effective_as_duty,
+        cap_cham=cap_cham,
+    )
     return exec_sp_read(
         "sp_Web_LayChiTietViPhamPhong",
         {
             "MaTuan": ma_tuan,
-            "MaDaiDoi": ma_dai_doi,
-            "MaPhong": ma_phong,
+            "DsMaTuan": ds_ma_tuan,
+            "MaDaiDoi": scoped["ma_dai_doi"],
+            "DsMaDaiDoi": scoped["ds_ma_dai_doi"],
+            "MaLCN": scoped["ma_lcn"],
+            "DsMaLCN": scoped["ds_ma_lcn"],
+            "MaPhong": scoped["ma_phong"],
+            "DsMaPhong": scoped["ds_ma_phong"],
             "CapCham": cap_cham,
             "NguoiGhiNhan": effective_recorder,
             "NgayGhiNhan": ngay_ghi_nhan,
             "TuKhoa": tu_khoa,
             "NguoiXem": user.actor_id,
-            "VaiTroXem": resolve_view_role(user, cap_cham, as_duty=as_duty or chi_cua_toi),
-            "NgayHienTai": user.ngay_lam_viec_date,
+            "VaiTroXem": resolve_view_role(user, cap_cham, as_duty=effective_as_duty),
+            "NgayHienTai": None,
         },
     )
 
@@ -401,7 +450,13 @@ def list_room_violations(
 @router.get("/duty-log")
 def get_duty_log(
     ma_tuan: Optional[int] = Query(default=None),
+    ds_ma_tuan: Optional[str] = Query(default=None),
     ma_dai_doi: Optional[str] = Query(default=None),
+    ds_ma_dai_doi: Optional[str] = Query(default=None),
+    ma_lcn: Optional[str] = Query(default=None),
+    ds_ma_lcn: Optional[str] = Query(default=None),
+    ma_phong: Optional[str] = Query(default=None),
+    ds_ma_phong: Optional[str] = Query(default=None),
     cap_cham: Optional[str] = Query(default=None),
     ngay_ghi_nhan: Optional[date] = Query(default=None),
     tu_khoa: Optional[str] = Query(default=None),
@@ -410,13 +465,28 @@ def get_duty_log(
 ) -> Dict[str, List[Dict[str, Any]]]:
     effective_recorder = user.actor_id if chi_cua_toi else None
     effective_role = resolve_view_role(user, cap_cham, as_duty=True)
+    scoped = apply_role_ceilings(
+        user,
+        ma_dai_doi=ma_dai_doi,
+        ds_ma_dai_doi=ds_ma_dai_doi,
+        ma_lcn=ma_lcn,
+        ds_ma_lcn=ds_ma_lcn,
+        ma_phong=ma_phong,
+        ds_ma_phong=ds_ma_phong,
+        as_duty=True,
+        cap_cham=cap_cham,
+    )
     personal = exec_sp_read(
         "sp_Web_LayChiTietViPhamCaNhan",
         {
             "MaTuan": ma_tuan,
-            "MaDaiDoi": ma_dai_doi,
-            "MaLCN": None,
-            "MaPhong": None,
+            "DsMaTuan": ds_ma_tuan,
+            "MaDaiDoi": scoped["ma_dai_doi"],
+            "DsMaDaiDoi": scoped["ds_ma_dai_doi"],
+            "MaLCN": scoped["ma_lcn"],
+            "DsMaLCN": scoped["ds_ma_lcn"],
+            "MaPhong": scoped["ma_phong"],
+            "DsMaPhong": scoped["ds_ma_phong"],
             "MaHV": None,
             "CapCham": cap_cham,
             "NhomLoi": None,
@@ -426,22 +496,27 @@ def get_duty_log(
             "TuKhoa": tu_khoa,
             "NguoiXem": user.actor_id,
             "VaiTroXem": effective_role,
-            "NgayHienTai": user.ngay_lam_viec_date,
+            "NgayHienTai": None,
         },
     )
     room = exec_sp_read(
         "sp_Web_LayChiTietViPhamPhong",
         {
             "MaTuan": ma_tuan,
-            "MaDaiDoi": ma_dai_doi,
-            "MaPhong": None,
+            "DsMaTuan": ds_ma_tuan,
+            "MaDaiDoi": scoped["ma_dai_doi"],
+            "DsMaDaiDoi": scoped["ds_ma_dai_doi"],
+            "MaLCN": scoped["ma_lcn"],
+            "DsMaLCN": scoped["ds_ma_lcn"],
+            "MaPhong": scoped["ma_phong"],
+            "DsMaPhong": scoped["ds_ma_phong"],
             "CapCham": cap_cham,
             "NguoiGhiNhan": effective_recorder,
             "NgayGhiNhan": ngay_ghi_nhan,
             "TuKhoa": tu_khoa,
             "NguoiXem": user.actor_id,
             "VaiTroXem": effective_role,
-            "NgayHienTai": user.ngay_lam_viec_date,
+            "NgayHienTai": None,
         },
     )
     return {"personal": personal, "room": room}

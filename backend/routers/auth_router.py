@@ -1,19 +1,17 @@
 from __future__ import annotations
 
 from datetime import date
-from typing import Any, Dict, Optional
+from typing import Any, Dict
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import AliasChoices, BaseModel, Field
 
 from backend.auth import (
     UserSession,
-    clear_auth_cookie,
     create_access_token,
     get_current_user,
-    set_auth_cookie,
 )
-from backend.db import exec_sp_write
+from backend.db import exec_sp_read, exec_sp_write
 
 router = APIRouter(prefix="/api/auth", tags=["Xác thực & Tài khoản"])
 
@@ -30,10 +28,6 @@ class LoginRequest(BaseModel):
         min_length=1,
         max_length=50,
         validation_alias=AliasChoices("mat_khau", "MatKhau", "password"),
-    )
-    ngay_hien_tai: Optional[date] = Field(
-        default=None,
-        validation_alias=AliasChoices("ngay_hien_tai", "NgayHienTai", "working_date"),
     )
 
 
@@ -53,14 +47,14 @@ class ChangePasswordRequest(BaseModel):
 
 
 @router.post("/login")
-def login(payload: LoginRequest, response: Response) -> Dict[str, Any]:
-    working_date = payload.ngay_hien_tai or date.today()
+def login(payload: LoginRequest) -> Dict[str, Any]:
+    # Truyền @NgayHienTai = None để SQL Server luôn lấy ngày hệ thống thực tế (GETDATE())
     rows = exec_sp_write(
         "sp_DangNhap",
         {
             "TenDangNhap": payload.ten_dang_nhap.strip(),
             "MatKhau": payload.mat_khau,
-            "NgayHienTai": working_date,
+            "NgayHienTai": None,
         },
     )
     if not rows:
@@ -69,20 +63,24 @@ def login(payload: LoginRequest, response: Response) -> Dict[str, Any]:
             detail="Không lấy được thông tin tài khoản sau khi đăng nhập.",
         )
 
+    today_rows = exec_sp_read("sp_Web_LayThongTinNgayHienTai", {"NgayHienTai": None})
+    today_info = today_rows[0] if today_rows else {}
+    ngay_he_thong = str(today_info.get("NgayHienTai") or date.today().isoformat())[:10]
+
     profile = dict(rows[0])
     profile["LaLopTruong"] = bool(profile.get("LaLopTruong"))
     profile["LaTrucBanDaiDoi"] = bool(profile.get("LaTrucBanDaiDoi"))
     profile["LaTrucBanTieuDoan"] = bool(profile.get("LaTrucBanTieuDoan"))
-    profile["NgayLamViec"] = working_date.isoformat()
+    profile["NgayLamViec"] = ngay_he_thong
 
     session = UserSession(**profile)
     token = create_access_token(session.model_dump())
-    set_auth_cookie(response, token)
 
     return {
         "access_token": token,
         "token_type": "bearer",
         "user": session.model_dump(),
+        "system_today": today_info,
     }
 
 
@@ -104,13 +102,10 @@ def change_password(
             "MatKhauMoi": payload.mat_khau_moi,
         },
     )
-    message = (
-        rows[0].get("ThongBao") if rows else "Đổi mật khẩu thành công."
-    )
+    message = rows[0].get("ThongBao") if rows else "Đổi mật khẩu thành công."
     return {"message": message}
 
 
 @router.post("/logout")
-def logout(response: Response) -> Dict[str, str]:
-    clear_auth_cookie(response)
+def logout() -> Dict[str, str]:
     return {"message": "Đã đăng xuất thành công."}

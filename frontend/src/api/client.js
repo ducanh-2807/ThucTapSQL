@@ -3,6 +3,18 @@ const API_BASE = "/api";
 function buildQuery(params = {}) {
   const search = new URLSearchParams();
   Object.entries(params).forEach(([key, value]) => {
+    if (Array.isArray(value)) {
+      const cleaned = [];
+      for (const v of value) {
+        if (v !== undefined && v !== null && v !== "") {
+          cleaned.push(v);
+        }
+      }
+      if (cleaned.length > 0) {
+        search.append(key, cleaned.join(","));
+      }
+      return;
+    }
     if (value !== undefined && value !== null && value !== "") {
       search.append(key, String(value));
     }
@@ -13,7 +25,8 @@ function buildQuery(params = {}) {
 
 async function request(path, options = {}) {
   const { method = "GET", body, params, headers = {}, signal } = options;
-  const token = window.localStorage.getItem("qlrl_token");
+  // Đọc token độc lập từng tab từ sessionStorage (không dùng chung Cookie / localStorage)
+  const token = window.sessionStorage.getItem("qlrl_token");
 
   const finalHeaders = {
     ...headers,
@@ -27,7 +40,7 @@ async function request(path, options = {}) {
 
   const res = await fetch(`${API_BASE}${path}${buildQuery(params)}`, {
     method,
-    credentials: "include",
+    credentials: "omit",
     headers: finalHeaders,
     body: body !== undefined ? JSON.stringify(body) : undefined,
     signal,
@@ -56,14 +69,15 @@ async function request(path, options = {}) {
 }
 
 export const api = {
-  // Auth
+  // System & Auth
+  getSystemToday: (signal) => request("/system/today", { signal }),
   login: (payload) => request("/auth/login", { method: "POST", body: payload }),
-  me: () => request("/auth/me"),
+  me: (signal) => request("/auth/me", { signal }),
   changePassword: (payload) =>
     request("/auth/change-password", { method: "POST", body: payload }),
   logout: () => request("/auth/logout", { method: "POST" }),
 
-  // Common lookups (tất cả hỗ trợ params lọc & AbortSignal)
+  // Common lookups (tất cả lọc 100% tại SQL Server)
   getWeeks: (arg, signal) => {
     const params =
       typeof arg === "string" ? { ngay_hien_tai: arg } : arg || {};
@@ -97,6 +111,8 @@ export const api = {
   // Hồ sơ, Án phạt & Tài khoản
   getWeeklyProfile: (params, signal) =>
     request("/profile/weekly", { params, signal }),
+  getMyViolations: (params, signal) =>
+    request("/profile/violations", { params, signal }),
   getStudentWeeklyProfile: (maHv, maTuan, signal) =>
     request(`/students/${encodeURIComponent(maHv)}/weekly-profile`, {
       params: { ma_tuan: maTuan },

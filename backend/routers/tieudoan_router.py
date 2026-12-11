@@ -125,6 +125,7 @@ def create_week(
             "LoaiTuan": payload.loai_tuan,
             "GhiChu": payload.ghi_chu,
             "NguoiThaoTac": user.actor_id,
+            "NgayHienTai": None,
         },
     )
     return rows[0] if rows else {"ThongBao": "Đã tạo tuần công tác mới."}
@@ -146,6 +147,7 @@ def update_week(
             "LoaiTuan": payload.loai_tuan,
             "GhiChu": payload.ghi_chu,
             "NguoiThaoTac": user.actor_id,
+            "NgayHienTai": None,
         },
     )
     return rows[0] if rows else {"MaTuan": ma_tuan, "ThongBao": "Đã cập nhật tuần công tác."}

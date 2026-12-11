@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { RefreshCw, Search, Trophy } from "lucide-react";
 import { api } from "../api/client";
+import { useAuth } from "../context/AuthContext";
 import { useDebouncedValue } from "../hooks/useDebouncedValue";
+import CascadingUnitFilters from "./CascadingUnitFilters";
 import StatusBadge from "./StatusBadge";
 import StudentDetailDrawer from "./StudentDetailDrawer";
+import { SingleWeekSelect } from "./WeekFilters";
 
 export function warningVariant(muc) {
   if (muc === 4) return "red";
@@ -13,22 +16,41 @@ export function warningVariant(muc) {
 }
 
 export function CompanyRankingView({
-  weekId,
   canSync = false,
   toast,
   title = "Bảng xếp hạng Đại đội (mặt bằng 1x)",
+  asDuty = false,
 }) {
+  const { weeks, currentWeekId } = useAuth();
+  const [selectedWeekId, setSelectedWeekId] = useState(currentWeekId);
+  const [unitFilters, setUnitFilters] = useState({
+    daiDoiIds: [],
+    lcnIds: [],
+    phongIds: [],
+  });
   const [rows, setRows] = useState([]);
   const [searchInput, setSearchInput] = useState("");
   const tuKhoa = useDebouncedValue(searchInput, 280);
   const [syncing, setSyncing] = useState(false);
 
+  const dsMaDaiDoiKey = unitFilters.daiDoiIds.join(",");
+
+  useEffect(() => {
+    if (!selectedWeekId && currentWeekId) {
+      setSelectedWeekId(currentWeekId);
+    }
+  }, [selectedWeekId, currentWeekId]);
+
   const load = useCallback(
     async (signal) => {
-      if (!weekId) return;
+      if (!selectedWeekId) return;
       try {
         const list = await api.getCompanyRanking(
-          { ma_tuan: weekId, tu_khoa: tuKhoa || null },
+          {
+            ma_tuan: selectedWeekId,
+            ds_ma_dai_doi: dsMaDaiDoiKey || null,
+            tu_khoa: tuKhoa || null,
+          },
           signal
         );
         setRows(list || []);
@@ -36,7 +58,7 @@ export function CompanyRankingView({
         if (err.name !== "AbortError") setRows([]);
       }
     },
-    [weekId, tuKhoa]
+    [selectedWeekId, dsMaDaiDoiKey, tuKhoa]
   );
 
   useEffect(() => {
@@ -46,10 +68,10 @@ export function CompanyRankingView({
   }, [load]);
 
   const handleSync = async () => {
-    if (!weekId) return;
+    if (!selectedWeekId) return;
     setSyncing(true);
     try {
-      const res = await api.syncStats(weekId);
+      const res = await api.syncStats(selectedWeekId);
       toast?.success(res.message);
       await load();
     } catch (err) {
@@ -77,7 +99,31 @@ export function CompanyRankingView({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="relative w-56">
+          <SingleWeekSelect
+            weeks={weeks}
+            value={selectedWeekId}
+            onChange={setSelectedWeekId}
+          />
+          <CascadingUnitFilters
+            daiDoiIds={unitFilters.daiDoiIds}
+            lcnIds={unitFilters.lcnIds}
+            phongIds={unitFilters.phongIds}
+            onChangeFilters={setUnitFilters}
+            showClass={false}
+            showRoom={false}
+            asDuty={asDuty}
+            hasExtraFilters={
+              Boolean(searchInput) ||
+              (currentWeekId ? selectedWeekId !== currentWeekId : false)
+            }
+            onResetAll={() => {
+              setUnitFilters({ daiDoiIds: [], lcnIds: [], phongIds: [] });
+              setSearchInput("");
+              if (currentWeekId) setSelectedWeekId(currentWeekId);
+            }}
+          />
+
+          <div className="relative w-52">
             <Search
               aria-hidden="true"
               className="pointer-events-none absolute top-1/2 left-[14px] h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]"
@@ -94,7 +140,7 @@ export function CompanyRankingView({
           {canSync && (
             <button
               type="button"
-              disabled={syncing}
+              disabled={syncing || !selectedWeekId}
               onClick={handleSync}
               className="btn-glass text-xs"
             >
@@ -168,11 +214,18 @@ export function CompanyRankingView({
 }
 
 export function WarningsListView({
-  weekId,
   maDaiDoi = null,
   maLcn = null,
+  asDuty = false,
   title = "Bảng cảnh báo kỷ luật 04 mức",
 }) {
+  const { weeks, currentWeekId } = useAuth();
+  const [selectedWeekId, setSelectedWeekId] = useState(currentWeekId);
+  const [unitFilters, setUnitFilters] = useState({
+    daiDoiIds: [],
+    lcnIds: [],
+    phongIds: [],
+  });
   const [rows, setRows] = useState([]);
   const [mucCanhBao, setMucCanhBao] = useState(null); // null | 4 | 3 | 2 | 1
   const [tuMucCanhBao, setTuMucCanhBao] = useState(null); // null | 3
@@ -181,19 +234,33 @@ export function WarningsListView({
   const [loading, setLoading] = useState(false);
   const [selectedHv, setSelectedHv] = useState(null);
 
+  const dsMaDaiDoiKey = unitFilters.daiDoiIds.join(",");
+  const dsMaLcnKey = unitFilters.lcnIds.join(",");
+  const dsMaPhongKey = unitFilters.phongIds.join(",");
+
   useEffect(() => {
-    if (!weekId) return;
+    if (!selectedWeekId && currentWeekId) {
+      setSelectedWeekId(currentWeekId);
+    }
+  }, [selectedWeekId, currentWeekId]);
+
+  useEffect(() => {
+    if (!selectedWeekId) return;
     const controller = new AbortController();
     setLoading(true);
     api
       .getWarnings(
         {
-          ma_tuan: weekId,
+          ma_tuan: selectedWeekId,
           ma_dai_doi: maDaiDoi,
+          ds_ma_dai_doi: dsMaDaiDoiKey || null,
           ma_lcn: maLcn,
+          ds_ma_lcn: dsMaLcnKey || null,
+          ds_ma_phong: dsMaPhongKey || null,
           muc_canh_bao: mucCanhBao,
           tu_muc_canh_bao: tuMucCanhBao,
           tu_khoa: tuKhoa || null,
+          as_duty: asDuty ? 1 : undefined,
         },
         controller.signal
       )
@@ -208,10 +275,25 @@ export function WarningsListView({
       });
 
     return () => controller.abort();
-  }, [weekId, maDaiDoi, maLcn, mucCanhBao, tuMucCanhBao, tuKhoa]);
+  }, [
+    selectedWeekId,
+    maDaiDoi,
+    dsMaDaiDoiKey,
+    maLcn,
+    dsMaLcnKey,
+    dsMaPhongKey,
+    mucCanhBao,
+    tuMucCanhBao,
+    tuKhoa,
+    asDuty,
+  ]);
 
   const activePreset =
-    tuMucCanhBao === 3 ? "HIGH_PLUS" : mucCanhBao === null ? "ALL" : String(mucCanhBao);
+    tuMucCanhBao === 3
+      ? "HIGH_PLUS"
+      : mucCanhBao === null
+        ? "ALL"
+        : String(mucCanhBao);
 
   const selectPreset = (preset) => {
     if (preset === "ALL") {
@@ -289,18 +371,45 @@ export function WarningsListView({
           </div>
         </div>
 
-        <div className="relative mt-3.5 max-w-md">
-          <Search
-            aria-hidden="true"
-            className="pointer-events-none absolute top-1/2 left-[14px] h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]"
+        <div className="mt-3.5 flex flex-wrap items-center gap-2">
+          <SingleWeekSelect
+            weeks={weeks}
+            value={selectedWeekId}
+            onChange={setSelectedWeekId}
           />
-          <input
-            type="text"
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            placeholder="Tìm trên SQL theo tên, MaHV, lớp, Đại đội..."
-            className="glass-input glass-input--with-icon"
+          <CascadingUnitFilters
+            daiDoiIds={unitFilters.daiDoiIds}
+            lcnIds={unitFilters.lcnIds}
+            phongIds={unitFilters.phongIds}
+            onChangeFilters={setUnitFilters}
+            asDuty={asDuty}
+            hasExtraFilters={
+              Boolean(searchInput) ||
+              mucCanhBao !== null ||
+              tuMucCanhBao !== null ||
+              (currentWeekId ? selectedWeekId !== currentWeekId : false)
+            }
+            onResetAll={() => {
+              setUnitFilters({ daiDoiIds: [], lcnIds: [], phongIds: [] });
+              setSearchInput("");
+              setMucCanhBao(null);
+              setTuMucCanhBao(null);
+              if (currentWeekId) setSelectedWeekId(currentWeekId);
+            }}
           />
+          <div className="relative min-w-[220px] flex-1 max-w-md">
+            <Search
+              aria-hidden="true"
+              className="pointer-events-none absolute top-1/2 left-[14px] h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]"
+            />
+            <input
+              type="text"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              placeholder="Tìm trên SQL theo tên, MaHV, lớp, Đại đội..."
+              className="glass-input glass-input--with-icon min-h-[36px] py-1 text-xs"
+            />
+          </div>
         </div>
 
         <div className="mt-4 max-h-[440px] space-y-2 overflow-y-auto pr-1">
@@ -328,7 +437,9 @@ export function WarningsListView({
                     </span>
                   </div>
                   <div className="text-xs text-[var(--text-muted)]">
-                    {r.TenDaiDoi} • {r.TenLCN} • {r.TongDiemTruTuan}/{r.NguongDiemCam}đ ({r.TyLeSoVoiNguong}%) •{" "}
+                    {r.TenDaiDoi} • {r.TenLCN}
+                    {r.TenPhong ? ` • ${r.TenPhong}` : ""} • {r.TongDiemTruTuan}/
+                    {r.NguongDiemCam}đ ({r.TyLeSoVoiNguong}%) •{" "}
                     {r.ChiTietCanhBao}
                   </div>
                 </div>
@@ -344,7 +455,7 @@ export function WarningsListView({
 
       <StudentDetailDrawer
         maHv={selectedHv}
-        maTuan={weekId}
+        maTuan={selectedWeekId}
         onClose={() => setSelectedHv(null)}
       />
     </>
@@ -352,11 +463,18 @@ export function WarningsListView({
 }
 
 export function LeaveEvaluationView({
-  weekId,
   maDaiDoi = null,
   maLcn = null,
+  asDuty = false,
   title = "Đánh giá điều kiện tranh thủ tuần (Nhãn Xanh / Đỏ)",
 }) {
+  const { weeks, currentWeekId } = useAuth();
+  const [selectedWeekId, setSelectedWeekId] = useState(currentWeekId);
+  const [unitFilters, setUnitFilters] = useState({
+    daiDoiIds: [],
+    lcnIds: [],
+    phongIds: [],
+  });
   const [rows, setRows] = useState([]);
   const [biCam, setBiCam] = useState(null); // null | false | true
   const [searchInput, setSearchInput] = useState("");
@@ -364,18 +482,32 @@ export function LeaveEvaluationView({
   const [loading, setLoading] = useState(false);
   const [selectedHv, setSelectedHv] = useState(null);
 
+  const dsMaDaiDoiKey = unitFilters.daiDoiIds.join(",");
+  const dsMaLcnKey = unitFilters.lcnIds.join(",");
+  const dsMaPhongKey = unitFilters.phongIds.join(",");
+
   useEffect(() => {
-    if (!weekId) return;
+    if (!selectedWeekId && currentWeekId) {
+      setSelectedWeekId(currentWeekId);
+    }
+  }, [selectedWeekId, currentWeekId]);
+
+  useEffect(() => {
+    if (!selectedWeekId) return;
     const controller = new AbortController();
     setLoading(true);
     api
       .getLeaveEvaluation(
         {
-          ma_tuan: weekId,
+          ma_tuan: selectedWeekId,
           ma_dai_doi: maDaiDoi,
+          ds_ma_dai_doi: dsMaDaiDoiKey || null,
           ma_lcn: maLcn,
+          ds_ma_lcn: dsMaLcnKey || null,
+          ds_ma_phong: dsMaPhongKey || null,
           bi_cam: biCam,
           tu_khoa: tuKhoa || null,
+          as_duty: asDuty ? 1 : undefined,
         },
         controller.signal
       )
@@ -388,7 +520,17 @@ export function LeaveEvaluationView({
       });
 
     return () => controller.abort();
-  }, [weekId, maDaiDoi, maLcn, biCam, tuKhoa]);
+  }, [
+    selectedWeekId,
+    maDaiDoi,
+    dsMaDaiDoiKey,
+    maLcn,
+    dsMaLcnKey,
+    dsMaPhongKey,
+    biCam,
+    tuKhoa,
+    asDuty,
+  ]);
 
   return (
     <>
@@ -432,18 +574,43 @@ export function LeaveEvaluationView({
           </div>
         </div>
 
-        <div className="relative mt-3.5 max-w-md">
-          <Search
-            aria-hidden="true"
-            className="pointer-events-none absolute top-1/2 left-[14px] h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]"
+        <div className="mt-3.5 flex flex-wrap items-center gap-2">
+          <SingleWeekSelect
+            weeks={weeks}
+            value={selectedWeekId}
+            onChange={setSelectedWeekId}
           />
-          <input
-            type="text"
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            placeholder="Tìm trên SQL theo tên, MaHV, lớp, phòng..."
-            className="glass-input glass-input--with-icon"
+          <CascadingUnitFilters
+            daiDoiIds={unitFilters.daiDoiIds}
+            lcnIds={unitFilters.lcnIds}
+            phongIds={unitFilters.phongIds}
+            onChangeFilters={setUnitFilters}
+            asDuty={asDuty}
+            hasExtraFilters={
+              Boolean(searchInput) ||
+              biCam !== null ||
+              (currentWeekId ? selectedWeekId !== currentWeekId : false)
+            }
+            onResetAll={() => {
+              setUnitFilters({ daiDoiIds: [], lcnIds: [], phongIds: [] });
+              setSearchInput("");
+              setBiCam(null);
+              if (currentWeekId) setSelectedWeekId(currentWeekId);
+            }}
           />
+          <div className="relative min-w-[220px] flex-1 max-w-md">
+            <Search
+              aria-hidden="true"
+              className="pointer-events-none absolute top-1/2 left-[14px] h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]"
+            />
+            <input
+              type="text"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              placeholder="Tìm trên SQL theo tên, MaHV, lớp, phòng..."
+              className="glass-input glass-input--with-icon min-h-[36px] py-1 text-xs"
+            />
+          </div>
         </div>
 
         <div className="mt-4 max-h-[440px] space-y-2 overflow-y-auto pr-1">
@@ -471,7 +638,7 @@ export function LeaveEvaluationView({
                     </span>
                   </div>
                   <div className="text-xs text-[var(--text-muted)]">
-                    {r.TenDaiDoi} • {r.TenLCN} • {r.SoLoiTrongTuan} lỗi •{" "}
+                    {r.TenDaiDoi} • {r.TenLCN} • {r.TenPhong} •{" "}
                     {r.TongDiemTruTuan}/{r.NguongDiemCam}đ • {r.LyDoChiTiet}
                   </div>
                 </div>
@@ -487,7 +654,7 @@ export function LeaveEvaluationView({
 
       <StudentDetailDrawer
         maHv={selectedHv}
-        maTuan={weekId}
+        maTuan={selectedWeekId}
         onClose={() => setSelectedHv(null)}
       />
     </>

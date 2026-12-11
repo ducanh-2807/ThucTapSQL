@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import date
 from typing import Any, Dict, Optional
 
-from fastapi import Depends, HTTPException, Request, Response, status
+from fastapi import Depends, HTTPException, Request, status
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 from pydantic import BaseModel
 
@@ -63,34 +63,17 @@ def decode_access_token(token: str) -> UserSession:
         ) from exc
 
 
-def set_auth_cookie(response: Response, token: str) -> None:
-    response.set_cookie(
-        key=settings.cookie_name,
-        value=token,
-        httponly=True,
-        samesite="lax",
-        secure=settings.cookie_secure,
-        max_age=settings.jwt_expire_minutes * 60,
-        path="/",
-    )
-
-
-def clear_auth_cookie(response: Response) -> None:
-    response.delete_cookie(key=settings.cookie_name, path="/")
-
-
-def _extract_token(request: Request) -> Optional[str]:
+def _extract_bearer_token(request: Request) -> Optional[str]:
+    """Đọc JWT độc lập theo từng tab trình duyệt từ header Authorization: Bearer <token>."""
     auth_header = request.headers.get("Authorization")
     if auth_header and auth_header.lower().startswith("bearer "):
-        return auth_header[7:].strip()
-    cookie_token = request.cookies.get(settings.cookie_name)
-    if cookie_token:
-        return cookie_token
+        token = auth_header[7:].strip()
+        return token or None
     return None
 
 
 def get_current_user(request: Request) -> UserSession:
-    token = _extract_token(request)
+    token = _extract_bearer_token(request)
     if not token:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -121,3 +104,116 @@ def resolve_view_role(
         return "TrucBanTieuDoan"
 
     return user.VaiTroThucTe
+
+
+def apply_role_ceilings(
+    user: UserSession,
+    *,
+    ma_dai_doi: Optional[str] = None,
+    ds_ma_dai_doi: Optional[str] = None,
+    ma_lcn: Optional[str] = None,
+    ds_ma_lcn: Optional[str] = None,
+    ma_phong: Optional[str] = None,
+    ds_ma_phong: Optional[str] = None,
+    ma_hv: Optional[str] = None,
+    as_duty: bool = False,
+    cap_cham: Optional[str] = None,
+    allow_all_companies: bool = False,
+    allow_company_classes: bool = False,
+    lock_self_student: bool = False,
+) -> Dict[str, Optional[str]]:
+    """
+    Khóa cứng trần phân quyền ở tầng Backend trước khi chuyển tham số lọc xuống SQL Server.
+    """
+    clean_dd = ma_dai_doi.strip() if isinstance(ma_dai_doi, str) and ma_dai_doi.strip() else None
+    clean_ds_dd = ds_ma_dai_doi.strip() if isinstance(ds_ma_dai_doi, str) and ds_ma_dai_doi.strip() else None
+    clean_lcn = ma_lcn.strip() if isinstance(ma_lcn, str) and ma_lcn.strip() else None
+    clean_ds_lcn = ds_ma_lcn.strip() if isinstance(ds_ma_lcn, str) and ds_ma_lcn.strip() else None
+    clean_phong = ma_phong.strip() if isinstance(ma_phong, str) and ma_phong.strip() else None
+    clean_ds_phong = ds_ma_phong.strip() if isinstance(ds_ma_phong, str) and ds_ma_phong.strip() else None
+    clean_hv = ma_hv.strip() if isinstance(ma_hv, str) and ma_hv.strip() else None
+
+    if allow_all_companies:
+        return {
+            "ma_dai_doi": clean_dd,
+            "ds_ma_dai_doi": clean_ds_dd,
+            "ma_lcn": clean_lcn,
+            "ds_ma_lcn": clean_ds_lcn,
+            "ma_phong": clean_phong,
+            "ds_ma_phong": clean_ds_phong,
+            "ma_hv": clean_hv,
+        }
+
+    # Xác định vai trò hiệu lực theo ngữ cảnh (thường vs đang làm nhiệm vụ Trực ban)
+    is_bat_duty = (
+        user.CapTrucBanHomNay == "TieuDoan"
+        and (as_duty or cap_cham == "TieuDoan" or user.VaiTroThucTe == "TroLyTieuDoan")
+    )
+    if is_bat_duty or user.VaiTroThucTe in ("ThuTruongTieuDoan", "TroLyTieuDoan"):
+        return {
+            "ma_dai_doi": clean_dd,
+            "ds_ma_dai_doi": clean_ds_dd,
+            "ma_lcn": clean_lcn,
+            "ds_ma_lcn": clean_ds_lcn,
+            "ma_phong": clean_phong,
+            "ds_ma_phong": clean_ds_phong,
+            "ma_hv": clean_hv,
+        }
+
+    is_co_duty = (
+        user.CapTrucBanHomNay == "DaiDoi"
+        and (as_duty or cap_cham == "DaiDoi")
+    )
+    if is_co_duty or user.VaiTroThucTe == "ChiHuyDaiDoi":
+        return {
+            "ma_dai_doi": user.MaDaiDoi or clean_dd,
+            "ds_ma_dai_doi": None,
+            "ma_lcn": clean_lcn,
+            "ds_ma_lcn": clean_ds_lcn,
+            "ma_phong": clean_phong,
+            "ds_ma_phong": clean_ds_phong,
+            "ma_hv": clean_hv,
+        }
+
+    if user.VaiTroThucTe == "LopTruong":
+        if allow_company_classes:
+            return {
+                "ma_dai_doi": user.MaDaiDoi or clean_dd,
+                "ds_ma_dai_doi": None,
+                "ma_lcn": clean_lcn,
+                "ds_ma_lcn": clean_ds_lcn,
+                "ma_phong": clean_phong,
+                "ds_ma_phong": clean_ds_phong,
+                "ma_hv": clean_hv,
+            }
+        return {
+            "ma_dai_doi": user.MaDaiDoi or clean_dd,
+            "ds_ma_dai_doi": None,
+            "ma_lcn": user.MaLCN or clean_lcn,
+            "ds_ma_lcn": None,
+            "ma_phong": clean_phong,
+            "ds_ma_phong": clean_ds_phong,
+            "ma_hv": clean_hv,
+        }
+
+    # Học viên bình thường
+    if lock_self_student:
+        return {
+            "ma_dai_doi": user.MaDaiDoi,
+            "ds_ma_dai_doi": None,
+            "ma_lcn": user.MaLCN,
+            "ds_ma_lcn": None,
+            "ma_phong": None,
+            "ds_ma_phong": None,
+            "ma_hv": user.MaHV,
+        }
+
+    return {
+        "ma_dai_doi": user.MaDaiDoi or clean_dd,
+        "ds_ma_dai_doi": None,
+        "ma_lcn": clean_lcn if allow_company_classes else (user.MaLCN or clean_lcn),
+        "ds_ma_lcn": clean_ds_lcn if allow_company_classes else None,
+        "ma_phong": clean_phong,
+        "ds_ma_phong": clean_ds_phong,
+        "ma_hv": user.MaHV or clean_hv,
+    }

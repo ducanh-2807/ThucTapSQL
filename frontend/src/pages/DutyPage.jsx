@@ -13,7 +13,7 @@ import { ClassRankingView } from "./StudentPages";
  * - Tab 2: Thống kê lỗi (Đại đội hoặc Tiểu đoàn)
  * - Tab 3: Bảng cảnh báo 04 mức (Đỏ / Cam / Vàng / Xanh)
  */
-export default function DutyPage({ user, weekId, toast }) {
+export default function DutyPage({ user, toast }) {
   const [subTab, setSubTab] = useState("record");
   const isBattalionDuty = user.CapTrucBanHomNay === "TieuDoan";
   const capCham = isBattalionDuty ? "TieuDoan" : "DaiDoi";
@@ -64,7 +64,6 @@ export default function DutyPage({ user, weekId, toast }) {
       {subTab === "record" && (
         <ViolationRecorderPanel
           user={user}
-          weekId={weekId}
           toast={toast}
           capCham={capCham}
           maDaiDoiScope={scopeDaiDoi}
@@ -79,19 +78,19 @@ export default function DutyPage({ user, weekId, toast }) {
           {isBattalionDuty ? (
             <>
               <CompanyRankingView
-                weekId={weekId}
                 canSync={user.VaiTroThucTe === "TroLyTieuDoan"}
+                asDuty
                 toast={toast}
               />
               <ClassRankingView
-                weekId={weekId}
+                asDuty
                 title="Thống kê thi đua các Lớp toàn Tiểu đoàn"
               />
             </>
           ) : (
             <ClassRankingView
-              weekId={weekId}
               maDaiDoi={user.MaDaiDoi}
+              asDuty
               title={`Thống kê thi đua các Lớp (${user.TenDaiDoi})`}
             />
           )}
@@ -100,8 +99,8 @@ export default function DutyPage({ user, weekId, toast }) {
 
       {subTab === "warnings" && (
         <WarningsListView
-          weekId={weekId}
           maDaiDoi={scopeDaiDoi}
+          asDuty
           title={
             isBattalionDuty
               ? "Bảng cảnh báo 04 mức toàn Tiểu đoàn"
