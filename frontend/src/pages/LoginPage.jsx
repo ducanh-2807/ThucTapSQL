@@ -64,13 +64,14 @@ export default function LoginPage() {
     >
       <div className="w-full max-w-[440px]">
         <div className="login-enter mb-4 flex justify-center">
-          <div className="lg-card-clean inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-bold tracking-wide text-[var(--accent)] uppercase">
-            <ShieldCheck className="h-4 w-4 shrink-0 text-[var(--accent)]" />
-            <span>Hệ thống Nội vụ &amp; Kỷ luật</span>
+          <div className="lg-surface--clear relative inline-flex items-center gap-2 overflow-hidden rounded-full px-4 py-2 text-xs font-bold tracking-wide text-[var(--accent)] uppercase">
+            <div className="wc-hairline" />
+            <ShieldCheck className="relative z-[5] h-4 w-4 shrink-0 text-[var(--accent)]" />
+            <span className="relative z-[5]">Hệ thống Nội vụ &amp; Kỷ luật</span>
           </div>
         </div>
 
-        <GlassCard className="login-enter" padding="p-7 sm:p-8">
+        <GlassCard className="login-enter" padding="p-7 sm:p-8" sheen tilt3d>
           <h1 className="text-2xl font-bold tracking-tight text-[var(--text-primary)]">
             Đăng nhập hệ thống
           </h1>

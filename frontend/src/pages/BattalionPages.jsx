@@ -14,10 +14,12 @@ import {
 import { api } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { useDebouncedValue } from "../hooks/useDebouncedValue";
+import AnimatedNumber from "../components/AnimatedNumber";
 import CascadingUnitFilters from "../components/CascadingUnitFilters";
 import ConfirmModal from "../components/ConfirmModal";
 import GlassModal from "../components/GlassModal";
 import MultiSelectList from "../components/MultiSelectList";
+import SegmentedGlassTabs from "../components/SegmentedGlassTabs";
 import StatusBadge from "../components/StatusBadge";
 import {
   CompanyRankingView,
@@ -150,13 +152,13 @@ export function ThreeLevelAttendancePage() {
               ].map((item) => (
                 <div
                   key={item.label}
-                  className="rounded-2xl border border-black/[0.06] bg-black/[0.02] px-3.5 py-2.5"
+                  className="kpi-tile px-3.5 py-2.5"
                 >
-                  <div className="text-[11px] text-[var(--text-muted)]">
+                  <div className="text-[11px] font-medium text-[var(--text-muted)]">
                     {item.label}
                   </div>
-                  <div className={`mt-0.5 text-xl font-bold tabular-nums ${item.cls}`}>
-                    {item.val}
+                  <div className={`mt-0.5 text-xl font-bold ${item.cls}`}>
+                    <AnimatedNumber value={item.val ?? 0} />
                   </div>
                 </div>
               ))}
@@ -337,22 +339,15 @@ export function AssistantStatsPage({ toast }) {
           <h2 className="text-base font-bold text-[var(--text-primary)]">
             Thống kê lỗi toàn Tiểu đoàn
           </h2>
-          <div className="flex flex-wrap gap-1.5">
-            {[
+          <SegmentedGlassTabs
+            activeId={subTab}
+            onChange={setSubTab}
+            tabs={[
               { id: "company-ranking", label: "Xếp hạng Đại đội (1x)" },
               { id: "class-ranking", label: "Xếp hạng Lớp theo ĐĐ" },
               { id: "all-violations", label: "Danh sách lỗi toàn TĐ (chỉ xem)" },
-            ].map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => setSubTab(t.id)}
-                className={subTab === t.id ? "btn-primary text-xs" : "btn-glass text-xs"}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
+            ]}
+          />
         </section>
 
         {subTab === "company-ranking" && <CompanyRankingView canSync toast={toast} />}
@@ -480,22 +475,14 @@ export function BattalionWarningsAndEvalPage() {
         <h2 className="text-base font-bold text-[var(--text-primary)]">
           Cảnh báo &amp; Đánh giá tranh thủ toàn Tiểu đoàn
         </h2>
-        <div className="flex gap-2">
-          <button
-            type="button"
-            onClick={() => setSubTab("warnings")}
-            className={subTab === "warnings" ? "btn-primary text-xs" : "btn-glass text-xs"}
-          >
-            Bảng cảnh báo 04 mức
-          </button>
-          <button
-            type="button"
-            onClick={() => setSubTab("leave")}
-            className={subTab === "leave" ? "btn-primary text-xs" : "btn-glass text-xs"}
-          >
-            Đánh giá Nhãn Xanh/Đỏ
-          </button>
-        </div>
+        <SegmentedGlassTabs
+          activeId={subTab}
+          onChange={setSubTab}
+          tabs={[
+            { id: "warnings", label: "Bảng cảnh báo 04 mức" },
+            { id: "leave", label: "Đánh giá Nhãn Xanh/Đỏ" },
+          ]}
+        />
       </section>
 
       {subTab === "warnings" ? (
@@ -566,18 +553,11 @@ export function ChiefStatsAndErrorsPage({ user, toast }) {
           <h2 className="text-base font-bold text-[var(--text-primary)]">
             Thống kê &amp; Quản lý lỗi cấp Tiểu đoàn
           </h2>
-          <div className="flex flex-wrap gap-1.5">
-            {tabs.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => setSubTab(t.id)}
-                className={subTab === t.id ? "btn-primary text-xs" : "btn-glass text-xs"}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
+          <SegmentedGlassTabs
+            activeId={subTab}
+            onChange={setSubTab}
+            tabs={tabs}
+          />
         </section>
 
         {subTab === "overview" && (

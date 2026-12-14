@@ -33,7 +33,7 @@ export default function RoomPreviewCard({
     if (prefersReduced) return;
 
     Flip.from(state, {
-      duration: 0.34,
+      duration: 0.26,
       ease: "power2.out",
       nested: true,
       prune: true,
@@ -74,9 +74,9 @@ export default function RoomPreviewCard({
     <div
       ref={cardRef}
       onClick={() => onToggleSelect?.(room)}
-      className={`lg-content-card cursor-pointer overflow-hidden p-4 transition-colors duration-150 ${
+      className={`lg-content-card cursor-pointer overflow-hidden p-4 transition-all duration-150 ${
         selected
-          ? "border-[var(--accent-ring)] bg-[var(--accent-soft)]"
+          ? "border-[rgba(23,73,54,0.34)] bg-[linear-gradient(135deg,rgba(23,73,54,0.10),rgba(126,232,208,0.10))] shadow-[inset_0_1px_0_rgba(255,255,255,0.88),0_6px_16px_-8px_rgba(23,73,54,0.2)]"
           : "hover:border-[var(--accent-ring)]"
       }`}
     >

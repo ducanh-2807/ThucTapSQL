@@ -1,6 +1,9 @@
 import { useEffect, useRef } from "react";
 import gsap from "gsap";
+import { useGSAP } from "@gsap/react";
 import { X } from "lucide-react";
+
+gsap.registerPlugin(useGSAP);
 
 export default function GlassModal({
   open,
@@ -11,6 +14,7 @@ export default function GlassModal({
   children,
   footer,
 }) {
+  const overlayRef = useRef(null);
   const panelRef = useRef(null);
 
   useEffect(() => {
@@ -22,32 +26,43 @@ export default function GlassModal({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [open, onClose]);
 
-  useEffect(() => {
-    if (!open || !panelRef.current) return;
-    const prefersReduced = window.matchMedia(
-      "(prefers-reduced-motion: reduce)"
-    ).matches;
-    if (prefersReduced) return;
+  useGSAP(
+    () => {
+      if (!open || !overlayRef.current || !panelRef.current) return;
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
-    gsap.fromTo(
-      panelRef.current,
-      { autoAlpha: 0, scale: 0.96, y: 10 },
-      {
-        autoAlpha: 1,
-        scale: 1,
-        y: 0,
-        duration: 0.28,
-        ease: "power3.out",
-      }
-    );
-  }, [open]);
+      gsap.fromTo(
+        overlayRef.current,
+        { autoAlpha: 0 },
+        { autoAlpha: 1, duration: 0.24, ease: "power2.out" }
+      );
+      gsap.fromTo(
+        panelRef.current,
+        { autoAlpha: 0, scale: 0.92, y: 12 },
+        {
+          autoAlpha: 1,
+          scale: 1,
+          y: 0,
+          duration: 0.34,
+          ease: "back.out(1.4)",
+          clearProps: "transform",
+        }
+      );
+    },
+    { dependencies: [open], scope: overlayRef }
+  );
 
   if (!open) return null;
 
   return (
     <div
+      ref={overlayRef}
       className="fixed inset-0 z-50 flex items-center justify-center p-4"
-      style={{ backgroundColor: "rgba(19, 34, 28, 0.26)" }}
+      style={{
+        backgroundColor: "rgba(13, 31, 24, 0.24)",
+        WebkitBackdropFilter: "blur(8px)",
+        backdropFilter: "blur(8px)",
+      }}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose?.();
       }}
@@ -75,7 +90,7 @@ export default function GlassModal({
             type="button"
             onClick={onClose}
             aria-label="Đóng hộp thoại"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-black/10 bg-white/75 text-[var(--text-secondary)] transition hover:bg-white hover:text-[var(--text-primary)]"
+            className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-white/90 bg-white/80 text-[var(--text-secondary)] shadow-xs transition hover:bg-white hover:text-[var(--text-primary)] active:scale-95"
           >
             <X className="h-4 w-4" />
           </button>

@@ -62,33 +62,9 @@ export default function MultiSelectList({
     return keys;
   }, [items, isDisabled, getKey]);
 
-  useGSAP(
-    () => {
-      const prefersReduced = window.matchMedia(
-        "(prefers-reduced-motion: reduce)"
-      ).matches;
-      if (prefersReduced || !listRef.current) return;
+  const { contextSafe } = useGSAP({ scope: listRef });
 
-      const rows = listRef.current.querySelectorAll(".ms-row");
-      if (rows.length === 0) return;
-
-      gsap.fromTo(
-        rows,
-        { autoAlpha: 0, y: 8 },
-        {
-          autoAlpha: 1,
-          y: 0,
-          duration: 0.24,
-          stagger: Math.min(0.025, 0.4 / Math.max(rows.length, 1)),
-          ease: "power2.out",
-          clearProps: "transform",
-        }
-      );
-    },
-    { scope: listRef, dependencies: [items] }
-  );
-
-  const animateBounce = (rowEl) => {
+  const animateBounce = contextSafe((rowEl) => {
     const prefersReduced = window.matchMedia(
       "(prefers-reduced-motion: reduce)"
     ).matches;
@@ -96,15 +72,15 @@ export default function MultiSelectList({
 
     gsap.fromTo(
       rowEl,
-      { scale: 0.985 },
+      { scale: 0.97 },
       {
         scale: 1,
-        duration: 0.26,
-        ease: "back.out(2.2)",
+        duration: 0.16,
+        ease: "back.out(2)",
         clearProps: "transform",
       }
     );
-  };
+  });
 
   const toggleItem = (item, e) => {
     if (isDisabled(item)) return;
@@ -258,12 +234,12 @@ export default function MultiSelectList({
                     toggleItem(item, e);
                   }
                 }}
-                className={`ms-row flex items-center gap-3 rounded-2xl border px-3.5 py-2.5 transition-colors duration-150 ${
+                className={`ms-row flex items-center gap-3 rounded-2xl border px-3.5 py-2.5 transition-all duration-150 ${
                   disabled
                     ? "cursor-not-allowed border-black/5 bg-black/[0.025] opacity-65"
                     : checked
-                      ? "cursor-pointer border-[var(--accent-ring)] bg-[var(--accent-soft)]"
-                      : "cursor-pointer border-black/[0.07] bg-white hover:border-[var(--accent-ring)] hover:bg-[#FAFDFB]"
+                      ? "cursor-pointer border-[rgba(23,73,54,0.34)] bg-[linear-gradient(135deg,rgba(23,73,54,0.10),rgba(126,232,208,0.10))] shadow-[inset_0_1px_0_rgba(255,255,255,0.88),0_4px_12px_-6px_rgba(23,73,54,0.18)]"
+                      : "cursor-pointer border-black/[0.07] bg-white/90 hover:border-[var(--accent-ring)] hover:bg-white"
                 }`}
               >
                 <span

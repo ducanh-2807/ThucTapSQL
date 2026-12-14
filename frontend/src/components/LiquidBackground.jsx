@@ -5,8 +5,9 @@ import { useGSAP } from "@gsap/react";
 gsap.registerPlugin(useGSAP);
 
 /**
- * Nền sáng có chiều sâu (#F3F6F4) với các dải sáng hữu cơ trôi chậm
- * giúp bề mặt Liquid Glass khúc xạ tự nhiên và giữ chữ tương phản cao.
+ * Nền Apple Wallpaper Mesh sáng rực có chiều sâu (#EDF5F2)
+ * với 5 dải ánh sáng hữu cơ no màu chuyển động GPU-accelerated (transform only)
+ * cùng lớp film grain siêu mịn chống vỡ dải màu trên máy chiếu.
  */
 export default function LiquidBackground() {
   const containerRef = useRef(null);
@@ -21,11 +22,11 @@ export default function LiquidBackground() {
       const ribbons = gsap.utils.toArray(".lg-ambient-ribbon");
       const tweens = ribbons.map((el, idx) =>
         gsap.to(el, {
-          xPercent: idx % 2 === 0 ? 9 : -8,
-          yPercent: idx % 2 === 0 ? -7 : 8,
-          scale: idx % 2 === 0 ? 1.07 : 0.94,
-          rotation: idx % 2 === 0 ? 6 : -6,
-          duration: 14 + idx * 3.5,
+          xPercent: idx % 2 === 0 ? 10 : -9,
+          yPercent: idx % 2 === 0 ? -8 : 9,
+          scale: idx % 2 === 0 ? 1.08 : 0.93,
+          rotation: idx % 2 === 0 ? 7 : -7,
+          duration: 15 + idx * 3.2,
           ease: "sine.inOut",
           repeat: -1,
           yoyo: true,
@@ -53,49 +54,76 @@ export default function LiquidBackground() {
       className="pointer-events-none fixed inset-0 overflow-hidden"
       style={{ zIndex: 0, backgroundColor: "var(--bg-canvas)" }}
     >
-      {/* Dải xanh ngọc sương (#D4EDE3) - góc trên trái */}
+      {/* 1. Ngọc lam sáng (#7EE8D0 / #5FD4BE) - góc trên trái */}
       <div
-        className="lg-ambient-ribbon absolute -top-32 -left-24 h-[520px] w-[620px] rounded-full opacity-90"
+        className="lg-ambient-ribbon absolute -top-36 -left-28 h-[560px] w-[660px] rounded-full opacity-55"
         style={{
           background:
-            "radial-gradient(circle at 40% 45%, #D4EDE3 0%, rgba(212, 237, 227, 0.48) 52%, transparent 76%)",
-          filter: "blur(46px)",
+            "radial-gradient(circle at 42% 44%, #7EE8D0 0%, rgba(95, 212, 190, 0.42) 48%, transparent 76%)",
+          filter: "blur(56px)",
           willChange: "transform",
         }}
       />
 
-      {/* Dải xanh lục trầm pha loãng (#C8DFD4) - giữa phải */}
+      {/* 2. Lục bảo tinh khiết (#34A87E / #4CC49A) - sườn phải */}
       <div
-        className="lg-ambient-ribbon absolute top-[18%] -right-28 h-[560px] w-[580px] rounded-full opacity-85"
+        className="lg-ambient-ribbon absolute top-[12%] -right-28 h-[580px] w-[620px] rounded-full opacity-45"
         style={{
           background:
-            "radial-gradient(circle at 55% 45%, #C8DFD4 0%, rgba(200, 223, 212, 0.45) 54%, transparent 76%)",
+            "radial-gradient(circle at 52% 45%, #34A87E 0%, rgba(76, 196, 154, 0.36) 52%, transparent 76%)",
+          filter: "blur(62px)",
+          willChange: "transform",
+        }}
+      />
+
+      {/* 3. Xanh băng pha sương (#A9E2F5 / #CFEBF7) - đỉnh giữa */}
+      <div
+        className="lg-ambient-ribbon absolute -top-24 left-[36%] h-[440px] w-[580px] rounded-full opacity-65"
+        style={{
+          background:
+            "radial-gradient(circle at 50% 45%, #A9E2F5 0%, rgba(207, 235, 247, 0.5) 54%, transparent 78%)",
           filter: "blur(52px)",
           willChange: "transform",
         }}
       />
 
-      {/* Dải ánh vàng cát ấm (#EFE6D0) - góc dưới trái */}
+      {/* 4. Vệt nắng vàng ngà ấm (#F6DFB0) - góc dưới trái */}
       <div
-        className="lg-ambient-ribbon absolute -bottom-36 left-[14%] h-[480px] w-[660px] rounded-full opacity-95"
+        className="lg-ambient-ribbon absolute -bottom-36 left-[10%] h-[500px] w-[680px] rounded-full opacity-75"
         style={{
           background:
-            "radial-gradient(circle at 50% 50%, #EFE6D0 0%, rgba(239, 230, 208, 0.46) 55%, transparent 78%)",
-          filter: "blur(50px)",
+            "radial-gradient(circle at 50% 50%, #F6DFB0 0%, rgba(246, 223, 176, 0.42) 52%, transparent 78%)",
+          filter: "blur(56px)",
           willChange: "transform",
         }}
       />
 
-      {/* Dải ánh sáng ngọc dịu (#DFF1EA) - góc dưới phải */}
+      {/* 5. Ngọc lam pha băng (#5FD4BE -> #CFEBF7) - góc dưới phải */}
       <div
-        className="lg-ambient-ribbon absolute -bottom-24 right-[10%] h-[400px] w-[480px] rounded-full opacity-75"
+        className="lg-ambient-ribbon absolute -bottom-28 right-[6%] h-[460px] w-[540px] rounded-full opacity-50"
         style={{
           background:
-            "radial-gradient(circle at 50% 50%, #D4EDE3 0%, rgba(212, 237, 227, 0.25) 58%, transparent 80%)",
-          filter: "blur(48px)",
+            "radial-gradient(circle at 50% 50%, #5FD4BE 0%, rgba(169, 226, 245, 0.36) 54%, transparent 80%)",
+          filter: "blur(54px)",
           willChange: "transform",
         }}
       />
+
+      {/* Lớp film grain siêu nhẹ (~0.02) chống color banding trên máy chiếu */}
+      <svg
+        className="absolute inset-0 h-full w-full opacity-[0.022] mix-blend-multiply"
+        xmlns="http://www.w3.org/2000/svg"
+      >
+        <filter id="qlrl-mesh-grain">
+          <feTurbulence
+            type="fractalNoise"
+            baseFrequency="0.78"
+            numOctaves="2"
+            stitchTiles="stitch"
+          />
+        </filter>
+        <rect width="100%" height="100%" filter="url(#qlrl-mesh-grain)" />
+      </svg>
     </div>
   );
 }

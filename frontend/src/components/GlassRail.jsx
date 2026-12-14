@@ -1,6 +1,7 @@
-import { useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import gsap from "gsap";
 import { useGSAP } from "@gsap/react";
+import { Flip } from "gsap/Flip";
 import {
   Award,
   BarChart3,
@@ -18,7 +19,7 @@ import {
   Users,
 } from "lucide-react";
 
-gsap.registerPlugin(useGSAP);
+gsap.registerPlugin(useGSAP, Flip);
 
 const BASE_MENUS = {
   HocVien: [
@@ -213,7 +214,30 @@ export function getNavItemsForUser(user) {
 
 export default function GlassRail({ user, activeTab, onSelectTab }) {
   const railRef = useRef(null);
+  const flipStateRef = useRef(null);
   const items = getNavItemsForUser(user);
+
+  useLayoutEffect(() => {
+    if (!flipStateRef.current || !railRef.current) return;
+    const state = flipStateRef.current;
+    flipStateRef.current = null;
+
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+    const nextPill = railRef.current.querySelector(
+      '[data-flip-id="qlrl-rail-active-pill"]'
+    );
+    if (!nextPill) return;
+
+    Flip.from(state, {
+      targets: nextPill,
+      duration: 0.45,
+      ease: "power3.out",
+      scale: true,
+      simple: true,
+      prune: true,
+    });
+  }, [activeTab]);
 
   useGSAP(
     () => {
@@ -224,18 +248,30 @@ export default function GlassRail({ user, activeTab, onSelectTab }) {
 
       gsap.fromTo(
         ".rail-nav-item",
-        { autoAlpha: 0, x: -10 },
+        { autoAlpha: 0, x: -12 },
         {
           autoAlpha: 1,
           x: 0,
-          duration: 0.3,
+          duration: 0.36,
           stagger: 0.035,
           ease: "power3.out",
+          clearProps: "transform",
         }
       );
     },
     { scope: railRef, dependencies: [user?.TenDangNhap, user?.CapTrucBanHomNay] }
   );
+
+  const handleSelect = (id) => {
+    if (id === activeTab) return;
+    const curPill = railRef.current?.querySelector(
+      '[data-flip-id="qlrl-rail-active-pill"]'
+    );
+    if (curPill) {
+      flipStateRef.current = Flip.getState(curPill);
+    }
+    onSelectTab?.(id);
+  };
 
   return (
     <aside
@@ -243,11 +279,11 @@ export default function GlassRail({ user, activeTab, onSelectTab }) {
       aria-label="Điều hướng chính"
       className="lg:sticky lg:top-6 lg:self-start"
     >
-      <nav className="lg-surface relative overflow-hidden rounded-[28px] p-2.5 lg:w-[258px]">
+      <nav className="lg-surface relative overflow-hidden rounded-[28px] p-2.5 lg:w-[264px]">
         <div className="wc-hairline" />
 
         <div className="relative z-[5] hidden items-center gap-2.5 px-3 pt-2 pb-3 lg:flex">
-          <div className="flex h-9 w-9 items-center justify-center rounded-2xl bg-[var(--accent)] text-white shadow-sm">
+          <div className="flex h-9 w-9 items-center justify-center rounded-2xl bg-gradient-to-br from-[#21684D] to-[#123B2B] text-white shadow-[0_6px_16px_-6px_rgba(23,73,54,0.5),inset_0_1px_0_rgba(255,255,255,0.3)]">
             <UserCheck className="h-4.5 w-4.5" />
           </div>
           <div className="min-w-0">
@@ -270,30 +306,40 @@ export default function GlassRail({ user, activeTab, onSelectTab }) {
               <li key={item.id} className="rail-nav-item shrink-0">
                 <button
                   type="button"
-                  onClick={() => onSelectTab(item.id)}
-                  className={`group relative flex w-full items-center gap-3 rounded-[20px] px-3.5 py-2.5 text-left transition-all duration-200 ${
+                  onClick={() => handleSelect(item.id)}
+                  className={`group relative flex w-full cursor-pointer items-center gap-3 rounded-[20px] px-3.5 py-2.5 text-left transition-colors duration-200 ${
                     active
-                      ? duty
-                        ? "bg-gradient-to-r from-[#0F6E4D] to-[#1E4D3B] text-white shadow-[0_10px_24px_-8px_rgba(15,110,77,0.5)]"
-                        : "bg-[var(--accent)] text-white shadow-[0_10px_22px_-10px_rgba(30,77,59,0.5)]"
+                      ? "text-white"
                       : duty
-                        ? "border border-[var(--duty-border)] bg-[var(--duty-glow)] text-[var(--duty-fg)] hover:bg-[rgba(16,150,104,0.22)]"
-                        : "text-[var(--text-secondary)] hover:bg-white/75 hover:text-[var(--text-primary)]"
+                        ? "border border-[var(--duty-border)] bg-[var(--duty-glow)] text-[var(--duty-fg)] hover:bg-[rgba(16,165,115,0.20)]"
+                        : "text-[var(--text-secondary)] hover:bg-white/65 hover:text-[var(--text-primary)]"
                   }`}
                 >
+                  {active && (
+                    <span
+                      data-flip-id="qlrl-rail-active-pill"
+                      aria-hidden="true"
+                      className={`absolute inset-0 z-0 rounded-[20px] ${
+                        duty
+                          ? "bg-gradient-to-r from-[#0F7250] to-[#174936] shadow-[0_12px_26px_-8px_rgba(15,114,80,0.52),inset_0_1.5px_1px_rgba(255,255,255,0.34)]"
+                          : "bg-gradient-to-br from-[#21684D] via-[#174936] to-[#11382A] shadow-[0_12px_26px_-8px_rgba(23,73,54,0.50),inset_0_1.5px_1px_rgba(255,255,255,0.34)]"
+                      }`}
+                    />
+                  )}
+
                   <span
-                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl transition ${
+                    className={`relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl transition ${
                       active
-                        ? "bg-white/18 text-white"
+                        ? "bg-white/18 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.28)]"
                         : duty
-                          ? "bg-white/85 text-[var(--duty-fg)] shadow-xs"
-                          : "bg-black/[0.04] text-[var(--text-secondary)] group-hover:bg-white"
+                          ? "bg-white/90 text-[var(--duty-fg)] shadow-xs"
+                          : "bg-white/70 text-[var(--text-secondary)] shadow-[inset_0_1px_0_rgba(255,255,255,0.9)] group-hover:bg-white"
                     }`}
                   >
                     <Icon className="h-4 w-4" />
                   </span>
 
-                  <div className="min-w-0 flex-1">
+                  <div className="relative z-10 min-w-0 flex-1">
                     <div className="flex items-center gap-1.5">
                       <span className="truncate text-[13.5px] font-semibold">
                         {item.label}
@@ -301,7 +347,7 @@ export default function GlassRail({ user, activeTab, onSelectTab }) {
                       {duty && (
                         <Sparkles
                           className={`h-3.5 w-3.5 shrink-0 ${
-                            active ? "text-[#A7F3D0]" : "text-[#0B6B49]"
+                            active ? "text-[#A7F3D0]" : "text-[#096948]"
                           }`}
                         />
                       )}

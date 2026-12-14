@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import gsap from "gsap";
 import {
   AlertTriangle,
   Ban,
@@ -12,9 +13,11 @@ import {
 import { api } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { useDebouncedValue } from "../hooks/useDebouncedValue";
+import AnimatedNumber from "../components/AnimatedNumber";
 import CascadingUnitFilters from "../components/CascadingUnitFilters";
 import ConfirmModal from "../components/ConfirmModal";
 import MultiSelectList from "../components/MultiSelectList";
+import SegmentedGlassTabs from "../components/SegmentedGlassTabs";
 import {
   CompanyRankingView,
   LeaveEvaluationView,
@@ -131,7 +134,7 @@ export function CompanyAttendancePage({ user, toast }) {
     return () => controller.abort();
   }, [loadSummary, loadStudents]);
 
-  const handleSingleUpdate = async (hv, status) => {
+  const handleSingleUpdate = async (hv, status, btnEl = null) => {
     if (hv.TrangThai === status) return;
     setBusyId(hv.MaHV);
     try {
@@ -139,6 +142,22 @@ export function CompanyAttendancePage({ user, toast }) {
       toastRef.current?.success(
         res.ThongBao || `Đã chuyển ${hv.HoTen} sang ${status}.`
       );
+      if (
+        btnEl &&
+        !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      ) {
+        gsap.fromTo(
+          btnEl,
+          { scale: 0.91 },
+          {
+            scale: 1,
+            boxShadow: "0 0 0 4px rgba(16, 165, 115, 0.36)",
+            duration: 0.2,
+            ease: "back.out(2)",
+            clearProps: "transform,boxShadow",
+          }
+        );
+      }
       await Promise.all([loadSummary(), loadStudents()]);
     } catch (err) {
       toastRef.current?.error(err.message);
@@ -216,13 +235,13 @@ export function CompanyAttendancePage({ user, toast }) {
             ].map((item) => (
               <div
                 key={item.label}
-                className="rounded-2xl border border-black/[0.06] bg-black/[0.02] px-3.5 py-2.5"
+                className="kpi-tile px-3.5 py-2.5"
               >
-                <div className="text-[11px] text-[var(--text-muted)]">
+                <div className="text-[11px] font-medium text-[var(--text-muted)]">
                   {item.label}
                 </div>
-                <div className={`mt-0.5 text-xl font-bold tabular-nums ${item.cls}`}>
-                  {item.val}
+                <div className={`mt-0.5 text-xl font-bold ${item.cls}`}>
+                  <AnimatedNumber value={item.val ?? 0} />
                 </div>
               </div>
             ))}
@@ -334,8 +353,8 @@ export function CompanyAttendancePage({ user, toast }) {
                     key={st}
                     type="button"
                     disabled={busyId === hv.MaHV}
-                    onClick={() => handleSingleUpdate(hv, st)}
-                    className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
+                    onClick={(e) => handleSingleUpdate(hv, st, e.currentTarget)}
+                    className={`cursor-pointer rounded-full px-2.5 py-1 text-[11px] font-semibold transition active:scale-95 ${
                       active
                         ? st === "Có mặt"
                           ? "bg-[#0B6B49] text-white shadow-xs"
@@ -373,18 +392,11 @@ export function CompanyStatsAndErrorsPage({ user, toast }) {
         <h2 className="text-base font-bold text-[var(--text-primary)]">
           Thống kê &amp; Quản lý lỗi {user.TenDaiDoi}
         </h2>
-        <div className="flex flex-wrap gap-1.5">
-          {tabs.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => setSubTab(t.id)}
-              className={subTab === t.id ? "btn-primary text-xs" : "btn-glass text-xs"}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
+        <SegmentedGlassTabs
+          tabs={tabs}
+          activeId={subTab}
+          onChange={setSubTab}
+        />
       </section>
 
       {subTab === "class-ranking" && (

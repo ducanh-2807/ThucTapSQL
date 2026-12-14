@@ -4,6 +4,7 @@ import { api } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { useDebouncedValue } from "../hooks/useDebouncedValue";
 import CascadingUnitFilters from "./CascadingUnitFilters";
+import SegmentedGlassTabs from "./SegmentedGlassTabs";
 import StatusBadge from "./StatusBadge";
 import StudentDetailDrawer from "./StudentDetailDrawer";
 import { SingleWeekSelect } from "./WeekFilters";
@@ -549,29 +550,19 @@ export function LeaveEvaluationView({
               Tổng hợp 05 tiêu chí tranh thủ trực tiếp trên SQL Server; bấm tên học viên xem chi tiết tuần.
             </p>
           </div>
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => setBiCam(null)}
-              className={biCam === null ? "btn-primary text-xs" : "btn-glass text-xs"}
-            >
-              Tất cả
-            </button>
-            <button
-              type="button"
-              onClick={() => setBiCam(false)}
-              className={biCam === false ? "btn-primary text-xs" : "btn-glass text-xs"}
-            >
-              Nhãn Xanh - Đủ điều kiện
-            </button>
-            <button
-              type="button"
-              onClick={() => setBiCam(true)}
-              className={biCam === true ? "btn-danger text-xs" : "btn-glass text-xs"}
-            >
-              Nhãn Đỏ - Bị cấm
-            </button>
-          </div>
+          <SegmentedGlassTabs
+            activeId={
+              biCam === null ? "all" : biCam === false ? "green" : "red"
+            }
+            onChange={(id) =>
+              setBiCam(id === "all" ? null : id === "green" ? false : true)
+            }
+            tabs={[
+              { id: "all", label: "Tất cả" },
+              { id: "green", label: "Nhãn Xanh - Đủ điều kiện" },
+              { id: "red", label: "Nhãn Đỏ - Bị cấm", tone: "danger" },
+            ]}
+          />
         </div>
 
         <div className="mt-3.5 flex flex-wrap items-center gap-2">

@@ -3,6 +3,7 @@ import { RefreshCw, RotateCcw, Search, ShieldAlert, Trophy } from "lucide-react"
 import { api } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { useDebouncedValue } from "../hooks/useDebouncedValue";
+import AnimatedNumber from "../components/AnimatedNumber";
 import CascadingUnitFilters from "../components/CascadingUnitFilters";
 import StatusBadge from "../components/StatusBadge";
 import StudentDetailDrawer from "../components/StudentDetailDrawer";
@@ -143,15 +144,21 @@ export function StudentHomePage({ user }) {
 
         {profile && (
           <div className="mt-5 space-y-4">
-            <div className="rounded-2xl border border-black/[0.07] bg-black/[0.02] p-4">
+            <div className="kpi-tile p-4">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <span className="font-semibold text-[var(--text-secondary)]">
                   Điểm trừ quy đổi / Ngưỡng cấm Đại đội (Hệ số{" "}
                   {profile.HeSoNoiBoDaiDoi}x)
                 </span>
                 <span className="font-bold text-[var(--text-primary)] tabular-nums">
-                  {profile.TongDiemTruTuan} / {profile.NguongDiemCamTranhThu}{" "}
-                  điểm ({profile.TyLeSoVoiNguong}%)
+                  <AnimatedNumber value={profile.TongDiemTruTuan} decimals={1} />{" "}
+                  / {profile.NguongDiemCamTranhThu} điểm (
+                  <AnimatedNumber
+                    value={profile.TyLeSoVoiNguong}
+                    decimals={1}
+                    suffix="%"
+                  />
+                  )
                 </span>
               </div>
               <div className="mt-2.5 h-3 w-full overflow-hidden rounded-full bg-black/[0.08]">

@@ -1,3 +1,6 @@
+import { useRef } from "react";
+import gsap from "gsap";
+import { useGSAP } from "@gsap/react";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import {
@@ -27,78 +30,151 @@ import {
   StudentViolationsPage,
 } from "./StudentPages";
 
+gsap.registerPlugin(useGSAP);
+
 export default function WorkspaceShell({ activeTab }) {
   const { user, refreshWeeks } = useAuth();
   const toast = useToast();
+  const stageRef = useRef(null);
+
+  useGSAP(
+    () => {
+      if (!stageRef.current || !activeTab) return;
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+      const root = stageRef.current;
+      gsap.fromTo(
+        root,
+        { autoAlpha: 0, y: 16, scale: 0.985 },
+        {
+          autoAlpha: 1,
+          y: 0,
+          scale: 1,
+          duration: 0.42,
+          ease: "power3.out",
+          clearProps: "transform",
+        }
+      );
+
+      const blocks = root.querySelectorAll(
+        ":scope > .lg-content-card, :scope > .space-y-5 > .lg-content-card, :scope > .space-y-4 > .lg-content-card"
+      );
+      if (blocks.length > 0 && blocks.length <= 6) {
+        gsap.fromTo(
+          blocks,
+          { autoAlpha: 0, y: 12 },
+          {
+            autoAlpha: 1,
+            y: 0,
+            duration: 0.36,
+            stagger: 0.045,
+            ease: "power3.out",
+            clearProps: "transform",
+          }
+        );
+      }
+    },
+    { dependencies: [activeTab], scope: stageRef }
+  );
 
   if (!user) return null;
 
+  let view = null;
   switch (activeTab) {
     // Học viên & Lớp trưởng
     case "hv-trang-chu":
-      return <StudentHomePage user={user} />;
+      view = <StudentHomePage user={user} />;
+      break;
     case "hv-chi-tiet-loi":
-      return <StudentViolationsPage user={user} />;
+      view = <StudentViolationsPage user={user} />;
+      break;
     case "hv-thi-dua-lop":
-      return (
+      view = (
         <ClassRankingView
           maDaiDoi={user.MaDaiDoi}
           canSync={false}
           title={`Thống kê thi đua các Lớp (${user.TenDaiDoi})`}
         />
       );
+      break;
     case "hv-lich-truc":
-      return <DutySchedulePage user={user} toast={toast} />;
+      view = <DutySchedulePage user={user} toast={toast} />;
+      break;
     case "lt-vi-pham-lop":
-      return <ClassViolationsMonitorPage user={user} />;
+      view = <ClassViolationsMonitorPage user={user} />;
+      break;
     case "lt-an-phat-lop":
-      return <PenaltiesPage user={user} toast={toast} />;
+      view = <PenaltiesPage user={user} toast={toast} />;
+      break;
 
     // Chỉ huy Đại đội
     case "dd-quan-so":
-      return <CompanyAttendancePage user={user} toast={toast} />;
+      view = <CompanyAttendancePage user={user} toast={toast} />;
+      break;
     case "dd-lich-truc":
-      return <DutySchedulePage user={user} toast={toast} />;
+      view = <DutySchedulePage user={user} toast={toast} />;
+      break;
     case "dd-thong-ke-loi":
-      return <CompanyStatsAndErrorsPage user={user} toast={toast} />;
+      view = <CompanyStatsAndErrorsPage user={user} toast={toast} />;
+      break;
     case "dd-tham-so":
-      return <CompanyConfigPage user={user} toast={toast} />;
+      view = <CompanyConfigPage user={user} toast={toast} />;
+      break;
     case "dd-cam-tranh-thu":
-      return <CompanyBanPage user={user} toast={toast} />;
+      view = <CompanyBanPage user={user} toast={toast} />;
+      break;
     case "dd-an-phat":
-      return <PenaltiesPage user={user} toast={toast} />;
+      view = <PenaltiesPage user={user} toast={toast} />;
+      break;
     case "dd-tai-khoan":
-      return <AccountsManagementPage user={user} toast={toast} />;
+      view = <AccountsManagementPage user={user} toast={toast} />;
+      break;
 
     // Trợ lý Tiểu đoàn
     case "tltd-quan-so":
-      return <ThreeLevelAttendancePage />;
+      view = <ThreeLevelAttendancePage />;
+      break;
     case "tltd-thong-ke":
-      return <AssistantStatsPage toast={toast} />;
+      view = <AssistantStatsPage toast={toast} />;
+      break;
     case "tltd-canh-bao":
-      return <BattalionWarningsAndEvalPage />;
+      view = <BattalionWarningsAndEvalPage />;
+      break;
     case "tltd-lich-truc":
-      return <DutySchedulePage user={user} toast={toast} />;
+      view = <DutySchedulePage user={user} toast={toast} />;
+      break;
 
     // Thủ trưởng Tiểu đoàn
     case "tttd-quan-so":
-      return <ThreeLevelAttendancePage />;
+      view = <ThreeLevelAttendancePage />;
+      break;
     case "tttd-thong-ke-loi":
-      return <ChiefStatsAndErrorsPage user={user} toast={toast} />;
+      view = <ChiefStatsAndErrorsPage user={user} toast={toast} />;
+      break;
     case "tttd-cam-tranh-thu":
-      return (
+      view = (
         <ChiefLeaveBanConfigPage refreshWeeks={refreshWeeks} toast={toast} />
       );
+      break;
     case "tttd-danh-muc-loi":
-      return <ChiefErrorCatalogPage toast={toast} />;
+      view = <ChiefErrorCatalogPage toast={toast} />;
+      break;
     case "tttd-tai-khoan":
-      return <AccountsManagementPage user={user} toast={toast} />;
+      view = <AccountsManagementPage user={user} toast={toast} />;
+      break;
 
     // Tab Trực ban động
     case "truc-ban":
-      return <DutyPage user={user} toast={toast} />;
+      view = <DutyPage user={user} toast={toast} />;
+      break;
 
     default:
-      return null;
+      view = null;
   }
+
+  return (
+    <div ref={stageRef} key={activeTab}>
+      {view}
+    </div>
+  );
 }

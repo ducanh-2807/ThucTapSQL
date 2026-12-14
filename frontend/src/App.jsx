@@ -42,7 +42,7 @@ function AppShell() {
     <div className="relative z-10 mx-auto max-w-[1440px] px-4 pt-4 pb-12 sm:px-6">
       <Topbar />
 
-      <div className="mt-5 grid gap-5 lg:grid-cols-[248px_minmax(0,1fr)]">
+      <div className="mt-5 grid gap-5 lg:grid-cols-[264px_minmax(0,1fr)]">
         <GlassRail
           user={user}
           activeTab={activeTab}

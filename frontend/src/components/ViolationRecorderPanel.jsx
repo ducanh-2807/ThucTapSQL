@@ -18,6 +18,7 @@ import ConfirmModal from "./ConfirmModal";
 import GlassModal from "./GlassModal";
 import MultiSelectList from "./MultiSelectList";
 import RoomPreviewCard from "./RoomPreviewCard";
+import SegmentedGlassTabs from "./SegmentedGlassTabs";
 import StatusBadge from "./StatusBadge";
 import { MultiWeekFilter } from "./WeekFilters";
 
@@ -593,34 +594,18 @@ export default function ViolationRecorderPanel({
                 Tích chọn nhiều đối tượng × nhiều lỗi (giữ nguyên các mục đã chọn khi tìm kiếm hoặc đổi chế độ xem).
               </p>
             </div>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setSubMode("personal");
-                  setSelectedErrors([]);
-                  setErrorSearch("");
-                }}
-                className={
-                  subMode === "personal" ? "btn-primary text-xs" : "btn-glass text-xs"
-                }
-              >
-                Chấm cá nhân
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setSubMode("room");
-                  setSelectedErrors([]);
-                  setErrorSearch("");
-                }}
-                className={
-                  subMode === "room" ? "btn-primary text-xs" : "btn-glass text-xs"
-                }
-              >
-                Chấm nội vụ phòng
-              </button>
-            </div>
+            <SegmentedGlassTabs
+              activeId={subMode}
+              onChange={(nextMode) => {
+                setSubMode(nextMode);
+                setSelectedErrors([]);
+                setErrorSearch("");
+              }}
+              tabs={[
+                { id: "personal", label: "Chấm cá nhân" },
+                { id: "room", label: "Chấm nội vụ phòng" },
+              ]}
+            />
           </section>
 
           <div className="grid gap-4 lg:grid-cols-2">
@@ -638,24 +623,14 @@ export default function ViolationRecorderPanel({
                   loading={loadingHVs}
                   filterControls={personPickerFilters}
                   headerActions={
-                    <div className="flex items-center gap-1 rounded-full bg-black/[0.05] p-1">
-                      <button
-                        type="button"
-                        onClick={() => setHvPickerMode("person")}
-                        className="inline-flex items-center gap-1 rounded-full bg-[var(--accent)] px-2.5 py-1 text-[11px] font-semibold text-white"
-                      >
-                        <Users className="h-3 w-3" />
-                        <span>Xem theo cá nhân</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setHvPickerMode("room")}
-                        className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold text-[var(--text-secondary)] hover:bg-white/70"
-                      >
-                        <DoorOpen className="h-3 w-3" />
-                        <span>Xem theo phòng</span>
-                      </button>
-                    </div>
+                    <SegmentedGlassTabs
+                      activeId={hvPickerMode}
+                      onChange={setHvPickerMode}
+                      tabs={[
+                        { id: "person", label: "Xem theo cá nhân", icon: Users },
+                        { id: "room", label: "Xem theo phòng", icon: DoorOpen },
+                      ]}
+                    />
                   }
                   renderItem={(hv) => (
                     <div className="flex items-center justify-between gap-2">
@@ -696,24 +671,14 @@ export default function ViolationRecorderPanel({
                     </div>
 
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <div className="flex items-center gap-1 rounded-full bg-black/[0.05] p-1">
-                        <button
-                          type="button"
-                          onClick={() => setHvPickerMode("person")}
-                          className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold text-[var(--text-secondary)] hover:bg-white/70"
-                        >
-                          <Users className="h-3 w-3" />
-                          <span>Xem theo cá nhân</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setHvPickerMode("room")}
-                          className="inline-flex items-center gap-1 rounded-full bg-[var(--accent)] px-2.5 py-1 text-[11px] font-semibold text-white"
-                        >
-                          <DoorOpen className="h-3 w-3" />
-                          <span>Xem theo phòng</span>
-                        </button>
-                      </div>
+                      <SegmentedGlassTabs
+                        activeId={hvPickerMode}
+                        onChange={setHvPickerMode}
+                        tabs={[
+                          { id: "person", label: "Xem theo cá nhân", icon: Users },
+                          { id: "room", label: "Xem theo phòng", icon: DoorOpen },
+                        ]}
+                      />
                       {selectedHVs.length > 0 && (
                         <button
                           type="button"
@@ -1182,30 +1147,17 @@ export default function ViolationRecorderPanel({
               />
             </div>
 
-            <button
-              type="button"
-              onClick={() => {
-                setLogMode("personal");
+            <SegmentedGlassTabs
+              activeId={logMode}
+              onChange={(mode) => {
+                setLogMode(mode);
                 setSelectedDeleteIds([]);
               }}
-              className={
-                logMode === "personal" ? "btn-primary text-xs" : "btn-glass text-xs"
-              }
-            >
-              Lỗi cá nhân ({personalLogs.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setLogMode("room");
-                setSelectedDeleteIds([]);
-              }}
-              className={
-                logMode === "room" ? "btn-primary text-xs" : "btn-glass text-xs"
-              }
-            >
-              Lỗi phòng ({roomLogs.length})
-            </button>
+              tabs={[
+                { id: "personal", label: `Lỗi cá nhân (${personalLogs.length})` },
+                { id: "room", label: `Lỗi phòng (${roomLogs.length})` },
+              ]}
+            />
             <button
               type="button"
               disabled={selectedDeleteIds.length === 0}

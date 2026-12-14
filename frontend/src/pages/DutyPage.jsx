@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { AlertTriangle, BarChart3, ClipboardCheck } from "lucide-react";
+import SegmentedGlassTabs from "../components/SegmentedGlassTabs";
 import ViolationRecorderPanel from "../components/ViolationRecorderPanel";
 import {
   CompanyRankingView,
@@ -33,32 +34,23 @@ export default function DutyPage({ user, toast }) {
           </h2>
         </div>
 
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => setSubTab("record")}
-            className={subTab === "record" ? "btn-primary text-xs" : "btn-glass text-xs"}
-          >
-            <ClipboardCheck className="h-3.5 w-3.5" />
-            <span>Ghi nhận &amp; Nhật ký kíp trực</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setSubTab("stats")}
-            className={subTab === "stats" ? "btn-primary text-xs" : "btn-glass text-xs"}
-          >
-            <BarChart3 className="h-3.5 w-3.5" />
-            <span>Thống kê lỗi</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setSubTab("warnings")}
-            className={subTab === "warnings" ? "btn-primary text-xs" : "btn-glass text-xs"}
-          >
-            <AlertTriangle className="h-3.5 w-3.5" />
-            <span>Cảnh báo 04 mức</span>
-          </button>
-        </div>
+        <SegmentedGlassTabs
+          activeId={subTab}
+          onChange={setSubTab}
+          tabs={[
+            {
+              id: "record",
+              label: "Ghi nhận & Nhật ký kíp trực",
+              icon: ClipboardCheck,
+            },
+            { id: "stats", label: "Thống kê lỗi", icon: BarChart3 },
+            {
+              id: "warnings",
+              label: "Cảnh báo 04 mức",
+              icon: AlertTriangle,
+            },
+          ]}
+        />
       </section>
 
       {subTab === "record" && (

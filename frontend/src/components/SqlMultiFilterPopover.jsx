@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import gsap from "gsap";
+import { useGSAP } from "@gsap/react";
 import { Check, ChevronDown, Loader2, Search, X } from "lucide-react";
+
+gsap.registerPlugin(useGSAP);
 
 const POPOVER_EVENT = "qlrl:open-filter-popover";
 
@@ -130,6 +134,29 @@ export default function SqlMultiFilterPopover({
       window.removeEventListener("scroll", updatePosition, true);
     };
   }, [open, updatePosition]);
+
+  // Hiệu ứng mở khung mượt 0.18s trên portal (không ảnh hưởng tọa độ neo top/bottom/left)
+  useGSAP(
+    () => {
+      if (!open || !panelRef.current) return;
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+      const fromY = panelPos.top !== undefined ? -6 : 6;
+      gsap.fromTo(
+        panelRef.current,
+        { autoAlpha: 0, y: fromY, scale: 0.97 },
+        {
+          autoAlpha: 1,
+          y: 0,
+          scale: 1,
+          duration: 0.18,
+          ease: "power2.out",
+          clearProps: "transform",
+        }
+      );
+    },
+    { dependencies: [open] }
+  );
 
   // Đóng khi bấm bên ngoài hoặc nhấn ESC
   useEffect(() => {
@@ -274,10 +301,11 @@ export default function SqlMultiFilterPopover({
                 ? { top: `${panelPos.top}px` }
                 : { bottom: `${panelPos.bottom}px` }),
             }}
-            className="overflow-hidden rounded-2xl border border-white/90 bg-white/95 p-2.5 text-[var(--text-primary)] shadow-[0_22px_54px_-12px_rgba(19,34,28,0.22),inset_0_1px_0_rgba(255,255,255,0.95)] backdrop-blur-2xl"
+            className="lg-surface--elevated overflow-hidden rounded-2xl p-2.5 text-[var(--text-primary)]"
           >
-            {/* Ô tìm kiếm SQL Server (icon trái đúng chuẩn padding-left: 42px) */}
-            <div className="relative shrink-0">
+            <div className="wc-hairline" />
+            {/* Ô tìm kiếm SQL Server (icon trái đúng chuẩn padding-left: 44px) */}
+            <div className="relative z-[5] shrink-0">
               <Search className="pointer-events-none absolute left-[14px] top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" />
               <input
                 ref={searchInputRef}
@@ -300,11 +328,11 @@ export default function SqlMultiFilterPopover({
             </div>
 
             {quickPreset && Array.isArray(quickPreset.ids) && quickPreset.ids.length > 0 && (
-              <div className="mt-2 flex shrink-0 items-center justify-between gap-2 px-0.5">
+              <div className="relative z-[5] mt-2 flex shrink-0 items-center justify-between gap-2 px-0.5">
                 <button
                   type="button"
                   onClick={() => setDraftIds([...quickPreset.ids])}
-                  className="rounded-full bg-[var(--accent-soft)] px-2.5 py-1 text-[11px] font-semibold text-[#1E4D3B] transition hover:opacity-90"
+                  className="rounded-full bg-[var(--accent-soft)] px-2.5 py-1 text-[11px] font-semibold text-[#174936] transition hover:opacity-90"
                 >
                   {quickPreset.label}
                 </button>
@@ -315,7 +343,7 @@ export default function SqlMultiFilterPopover({
             )}
 
             {/* Danh sách lựa chọn từ SQL Server */}
-            <div className="mt-2 min-h-0 flex-1 space-y-1 overflow-y-auto pr-1">
+            <div className="relative z-[5] mt-2 min-h-0 flex-1 space-y-1 overflow-y-auto pr-1">
               {loading && (
                 <div className="flex items-center justify-center gap-2 py-6 text-xs text-[var(--text-muted)]">
                   <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--accent)]" />
@@ -391,7 +419,7 @@ export default function SqlMultiFilterPopover({
             </div>
 
             {/* Chân popover: 1 hàng gọn — Bỏ chọn / Chọn tất cả / Áp dụng */}
-            <div className="mt-2.5 flex shrink-0 flex-nowrap items-center justify-between gap-2 border-t border-black/[0.07] pt-2.5">
+            <div className="relative z-[5] mt-2.5 flex shrink-0 flex-nowrap items-center justify-between gap-2 border-t border-black/[0.07] pt-2.5">
               <div className="flex min-w-0 items-center gap-1 whitespace-nowrap">
                 <button
                   type="button"

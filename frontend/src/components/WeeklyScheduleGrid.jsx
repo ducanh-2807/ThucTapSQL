@@ -220,13 +220,13 @@ export default function WeeklyScheduleGrid({
                 type="button"
                 disabled={!isEditable}
                 onClick={() => isEditable && setActiveDate(day.iso)}
-                className={`flex min-h-[148px] flex-col justify-between rounded-2xl border p-3 text-left transition-all duration-150 ${
+                className={`flex min-h-[148px] flex-col justify-between rounded-2xl border p-3 text-left transition-all duration-200 ${
                   isSelected
-                    ? "border-[var(--accent)] bg-[var(--accent-soft)] ring-2 ring-[var(--accent-ring)]"
+                    ? "border-[var(--accent)] bg-[var(--accent-soft)] ring-2 ring-[var(--accent-ring)] shadow-[0_10px_24px_-10px_rgba(23,73,54,0.25)]"
                     : isToday || isMine
-                      ? "border-[var(--duty-border)] bg-[var(--duty-glow)]"
+                      ? "border-[var(--duty-border)] bg-[linear-gradient(155deg,rgba(126,232,208,0.20),rgba(255,255,255,0.88))] shadow-[0_10px_28px_-10px_rgba(16,165,115,0.32),inset_0_1px_0_rgba(255,255,255,0.94)] hover:-translate-y-0.5"
                       : isEditable
-                        ? "border-black/[0.08] bg-white hover:border-[var(--accent-ring)] hover:bg-[#FAFDFB]"
+                        ? "cursor-pointer border-black/[0.08] bg-white/95 shadow-[inset_0_1px_0_rgba(255,255,255,0.95)] hover:-translate-y-0.5 hover:border-[var(--accent-ring)] hover:bg-white hover:shadow-[0_10px_24px_-12px_rgba(15,48,36,0.18)]"
                         : "cursor-not-allowed border-black/[0.06] bg-black/[0.025] opacity-75"
                 }`}
               >
