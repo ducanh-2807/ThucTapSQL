@@ -1,21 +1,10 @@
-import { useState } from "react";
-import { AlertTriangle, BarChart3, ClipboardCheck } from "lucide-react";
-import SegmentedGlassTabs from "../components/SegmentedGlassTabs";
 import ViolationRecorderPanel from "../components/ViolationRecorderPanel";
-import {
-  CompanyRankingView,
-  WarningsListView,
-} from "../components/StatsViews";
-import { ClassRankingView } from "./StudentPages";
 
 /**
  * Tab Trực ban động (tự bật đúng ngày kíp trực cho HV trực ĐĐ & Cán bộ trực TĐ):
- * - Tab 1: Ghi nhận, Sửa, Xóa lỗi trong kíp trực (Cá nhân + Phòng + Nhật ký kíp trực hôm nay)
- * - Tab 2: Thống kê lỗi (Đại đội hoặc Tiểu đoàn)
- * - Tab 3: Bảng cảnh báo 04 mức (Đỏ / Cam / Vàng / Xanh)
+ * - Chỉ giữ duy nhất luồng Ghi nhận & Nhật ký kíp trực (Chấm cá nhân, Chấm nội vụ phòng và Nhật ký trong ngày).
  */
 export default function DutyPage({ user, toast }) {
-  const [subTab, setSubTab] = useState("record");
   const isBattalionDuty = user.CapTrucBanHomNay === "TieuDoan";
   const capCham = isBattalionDuty ? "TieuDoan" : "DaiDoi";
   const scopeDaiDoi = isBattalionDuty ? null : user.MaDaiDoi;
@@ -30,76 +19,20 @@ export default function DutyPage({ user, toast }) {
               : `Kíp trực ban ${user.TenDaiDoi} • ${user.NgayLamViec}`}
           </span>
           <h2 className="mt-2 text-lg font-bold text-[var(--text-primary)]">
-            Nghiệp vụ Trực ban trong ngày
+            Nghiệp vụ Trực ban trong ngày — Ghi nhận &amp; Nhật ký kíp trực
           </h2>
         </div>
-
-        <SegmentedGlassTabs
-          activeId={subTab}
-          onChange={setSubTab}
-          tabs={[
-            {
-              id: "record",
-              label: "Ghi nhận & Nhật ký kíp trực",
-              icon: ClipboardCheck,
-            },
-            { id: "stats", label: "Thống kê lỗi", icon: BarChart3 },
-            {
-              id: "warnings",
-              label: "Cảnh báo 04 mức",
-              icon: AlertTriangle,
-            },
-          ]}
-        />
       </section>
 
-      {subTab === "record" && (
-        <ViolationRecorderPanel
-          user={user}
-          toast={toast}
-          capCham={capCham}
-          maDaiDoiScope={scopeDaiDoi}
-          allowCreate
-          onlyMyTodayLog
-          asDuty
-        />
-      )}
-
-      {subTab === "stats" && (
-        <div className="space-y-5">
-          {isBattalionDuty ? (
-            <>
-              <CompanyRankingView
-                canSync={user.VaiTroThucTe === "TroLyTieuDoan"}
-                asDuty
-                toast={toast}
-              />
-              <ClassRankingView
-                asDuty
-                title="Thống kê thi đua các Lớp toàn Tiểu đoàn"
-              />
-            </>
-          ) : (
-            <ClassRankingView
-              maDaiDoi={user.MaDaiDoi}
-              asDuty
-              title={`Thống kê thi đua các Lớp (${user.TenDaiDoi})`}
-            />
-          )}
-        </div>
-      )}
-
-      {subTab === "warnings" && (
-        <WarningsListView
-          maDaiDoi={scopeDaiDoi}
-          asDuty
-          title={
-            isBattalionDuty
-              ? "Bảng cảnh báo 04 mức toàn Tiểu đoàn"
-              : `Bảng cảnh báo 04 mức (${user.TenDaiDoi})`
-          }
-        />
-      )}
+      <ViolationRecorderPanel
+        user={user}
+        toast={toast}
+        capCham={capCham}
+        maDaiDoiScope={scopeDaiDoi}
+        allowCreate
+        onlyMyTodayLog
+        asDuty
+      />
     </div>
   );
 }

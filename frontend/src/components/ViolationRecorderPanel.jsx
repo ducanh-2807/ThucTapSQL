@@ -274,6 +274,13 @@ export default function ViolationRecorderPanel({
     }
   };
 
+  // Xóa cache thành viên phòng khi đổi tài khoản / kíp trực / chế độ chấm
+  const dutyScopeKey = `${user?.TenDangNhap || ""}|${user?.CapTrucBanHomNay || ""}|${capCham}|${asDuty ? 1 : 0}`;
+  useEffect(() => {
+    setRoomMembersMap({});
+    setExpandedPersonalRoomIds([]);
+  }, [dutyScopeKey]);
+
   const selectWholeRoom = (maPhong) => {
     const members = roomMembersMap[maPhong]?.items || [];
     if (members.length === 0) return;
@@ -944,9 +951,17 @@ export default function ViolationRecorderPanel({
                   ) : (
                     rooms.map((room) => (
                       <RoomPreviewCard
-                        key={room.MaPhong}
+                        key={`${room.MaPhong}-${dutyScopeKey}`}
                         room={room}
                         selected={selectedRooms.includes(room.MaPhong)}
+                        asDuty={asDuty}
+                        scopeKey={dutyScopeKey}
+                        onLoadMembers={(maPhong) =>
+                          api.getStudents({
+                            ma_phong: maPhong,
+                            as_duty: asDuty ? 1 : undefined,
+                          })
+                        }
                         onToggleSelect={(r) =>
                           setSelectedRooms((prev) =>
                             prev.includes(r.MaPhong)

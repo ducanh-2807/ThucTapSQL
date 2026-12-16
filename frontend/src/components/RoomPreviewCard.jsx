@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import gsap from "gsap";
 import { Flip } from "gsap/Flip";
 import { Check, ChevronDown, ChevronUp, Users } from "lucide-react";
@@ -16,12 +16,19 @@ export default function RoomPreviewCard({
   selected = false,
   onToggleSelect,
   onLoadMembers,
+  asDuty = false,
+  scopeKey = "",
 }) {
   const [expanded, setExpanded] = useState(false);
   const [members, setMembers] = useState(null);
   const [loadingMembers, setLoadingMembers] = useState(false);
   const cardRef = useRef(null);
   const flipStateRef = useRef(null);
+
+  useEffect(() => {
+    setMembers(null);
+    setExpanded(false);
+  }, [room.MaPhong, asDuty, scopeKey]);
 
   useLayoutEffect(() => {
     if (!flipStateRef.current || !cardRef.current) return;
@@ -57,7 +64,10 @@ export default function RoomPreviewCard({
       try {
         const list = onLoadMembers
           ? await onLoadMembers(room.MaPhong)
-          : await api.getStudents({ ma_phong: room.MaPhong });
+          : await api.getStudents({
+              ma_phong: room.MaPhong,
+              as_duty: asDuty ? 1 : undefined,
+            });
         if (cardRef.current) {
           flipStateRef.current = Flip.getState(cardRef.current);
         }

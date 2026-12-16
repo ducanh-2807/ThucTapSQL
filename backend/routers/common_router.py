@@ -88,6 +88,7 @@ def list_classes(
         ds_ma_dai_doi=ds_ma_dai_doi,
         as_duty=as_duty,
         allow_company_classes=True,
+        allow_active_duty=True,
     )
     return exec_sp_read(
         "sp_Web_LayDanhSachLop",
@@ -120,6 +121,7 @@ def list_rooms(
         ma_lcn=ma_lcn,
         ds_ma_lcn=ds_ma_lcn,
         as_duty=as_duty,
+        allow_active_duty=True,
     )
     return exec_sp_read(
         "sp_Web_LayDanhSachPhong",
@@ -157,6 +159,7 @@ def list_students(
         ma_phong=ma_phong,
         ds_ma_phong=ds_ma_phong,
         as_duty=as_duty,
+        allow_active_duty=True,
     )
     return exec_sp_read(
         "sp_Web_LayQuanSoHocVien",

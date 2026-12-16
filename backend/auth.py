@@ -121,6 +121,7 @@ def apply_role_ceilings(
     allow_all_companies: bool = False,
     allow_company_classes: bool = False,
     lock_self_student: bool = False,
+    allow_active_duty: bool = False,
 ) -> Dict[str, Optional[str]]:
     """
     Khóa cứng trần phân quyền ở tầng Backend trước khi chuyển tham số lọc xuống SQL Server.
@@ -147,7 +148,12 @@ def apply_role_ceilings(
     # Xác định vai trò hiệu lực theo ngữ cảnh (thường vs đang làm nhiệm vụ Trực ban)
     is_bat_duty = (
         user.CapTrucBanHomNay == "TieuDoan"
-        and (as_duty or cap_cham == "TieuDoan" or user.VaiTroThucTe == "TroLyTieuDoan")
+        and (
+            as_duty
+            or cap_cham == "TieuDoan"
+            or user.VaiTroThucTe == "TroLyTieuDoan"
+            or (allow_active_duty and clean_dd is None and clean_ds_dd is None)
+        )
     )
     if is_bat_duty or user.VaiTroThucTe in ("ThuTruongTieuDoan", "TroLyTieuDoan"):
         return {
@@ -162,7 +168,7 @@ def apply_role_ceilings(
 
     is_co_duty = (
         user.CapTrucBanHomNay == "DaiDoi"
-        and (as_duty or cap_cham == "DaiDoi")
+        and (as_duty or cap_cham == "DaiDoi" or allow_active_duty)
     )
     if is_co_duty or user.VaiTroThucTe == "ChiHuyDaiDoi":
         return {
